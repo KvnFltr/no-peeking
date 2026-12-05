@@ -14,6 +14,7 @@ from nopeeking.config import DataConfig
 
 START, END = "<!-- RESULTS:START -->", "<!-- RESULTS:END -->"
 SCALING_FILE = "scaling.json"
+COMPARE_FILE = "comparisons.json"
 
 # Reference categorical palette (validated: CVD ΔE 24.7, contrast >= 3:1 on #fcfcfb).
 BLUE, ORANGE = "#2a78d6", "#eb6834"
@@ -171,6 +172,7 @@ def markdown_summary(cfg: DataConfig) -> str:
         ]
         lines.append("")
     lines += scaling_md(cfg)
+    lines += posttrain_md(cfg)
 
     ports = [(n, m["portfolio"]) for n, m in _method_rows(baselines, probes) if "portfolio" in m]
     if ports:
@@ -226,7 +228,50 @@ def scaling_md(cfg: DataConfig) -> list[str]:
     return [*out, ""]
 
 
-def summary_macros(baselines: dict, probes: dict[str, dict], scaling: dict | None) -> dict[str, str]:
+def _comparisons(cfg: DataConfig) -> list[dict]:
+    path = cfg.run_results_dir / COMPARE_FILE
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def posttrain_md(cfg: DataConfig) -> list[str]:
+    root = cfg.run_results_dir
+    trained = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((root / "methods").glob("*.json"))]
+    if not trained:
+        return []
+    out = [
+        "**Post-trained students: faithfulness of the generated reasoning** (val + post-cutoff test)",
+        "",
+        "| run | parse failures | cites numbers | fact precision | leak rate |",
+        "|---|---:|---:|---:|---:|",
+        *(
+            f"| {t['run']} | {_f(t.get('parse_failure_rate'))} | {_f(t.get('cites_numbers_rate'))} | "
+            f"{_f(t.get('fact_precision_mean'))} | {_f(t.get('leak_rate'))} |"
+            for t in trained
+        ),
+        "",
+    ]
+    comps = _comparisons(cfg)
+    if comps:
+        out += [
+            "**Pre-registered paired comparisons on the post-cutoff test**: A - B on the same filings, "
+            "[95% paired bootstrap CI]; methods with several seeds enter as their seed average. "
+            "Lower Brier and ECE are better.",
+            "",
+            "| comparison | n | A runs | ΔAUC | ΔBrier | ΔECE |",
+            "|---|---:|---:|---|---|---|",
+            *(
+                f"| {c['question']} | {c['n']} | {len(c['a'])} | {_ci(c, 'auc_diff')} | "
+                f"{_ci(c, 'brier_diff')} | {_ci(c, 'ece_diff')} |"
+                for c in comps
+            ),
+            "",
+        ]
+    return out
+
+
+def summary_macros(
+    baselines: dict, probes: dict[str, dict], scaling: dict | None, comparisons: list[dict] | None = None
+) -> dict[str, str]:
     """Aggregates the paper's text refers to, so that its sentences stay true when models are added."""
     from nopeeking.eval.latex import num, tex
 
@@ -253,6 +298,14 @@ def summary_macros(baselines: dict, probes: dict[str, dict], scaling: dict | Non
         elif k == "loo":
             out["Scaling loo N"] = str(len(v))
             out["Scaling loo n excluding zero"] = str(scaling["loo_n_excluding_zero"])
+    for c in comparisons or []:
+        out[f"Cmp {c['key']} n"] = f"{c['n']:,}"
+        out[f"Cmp {c['key']} n seeds"] = str(len(c["a"]))
+        for k in ("auc", "brier", "ece"):
+            for suffix in ("diff", "diff_lo", "diff_hi"):
+                out[f"Cmp {c['key']} {k} {suffix}"] = num(c[f"{k}_{suffix}"])
+            out[f"Cmp {c['key']} a {k}"] = num(c[f"a_{k}"])
+            out[f"Cmp {c['key']} b {k}"] = num(c[f"b_{k}"])
     return out
 
 
@@ -398,6 +451,12 @@ def build_report(cfg: DataConfig, readme: Path | None = None) -> list[Path]:
     scaling = scaling_analysis(cfg, probes0, _model_meta(), seed=cfg.seed)
     if scaling:
         (root / SCALING_FILE).write_text(json.dumps(scaling, indent=2), encoding="utf-8")
+    from nopeeking.eval.compare import compare_methods
+
+    comparisons = compare_methods(cfg, seed=cfg.seed)
+    (root / COMPARE_FILE).unlink(missing_ok=True)
+    if comparisons:
+        (root / COMPARE_FILE).write_text(json.dumps(comparisons, indent=2), encoding="utf-8")
     summary = markdown_summary(cfg)
     written = []
     (root / "summary.md").write_text(summary, encoding="utf-8")
@@ -417,7 +476,8 @@ def build_report(cfg: DataConfig, readme: Path | None = None) -> list[Path]:
         trained,
         stats,
         flog,
-        summary_macros(baselines, probes, scaling),
+        summary_macros(baselines, probes, scaling, comparisons),
+        comparisons,
     )
     for fig in (
         hero_figure(cfg, root / "figures" / "hero.png"),

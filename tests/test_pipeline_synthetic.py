@@ -264,3 +264,55 @@ def test_eval_adapter_cached_recomputes_metrics_without_a_model(tmp_path):
     assert out["parse_failure_rate"] == pytest.approx(np.isnan(p).mean())
     assert out["metrics"]["test_post"]["auc"] > 0.6
     assert "portfolio" in out["metrics"]
+
+
+def test_row_metrics_match_the_reference_metrics():
+    from nopeeking.eval.compare import _row_metrics
+    from nopeeking.eval.metrics import auc, ece
+
+    rng = np.random.default_rng(1)
+    y = (rng.random((5, 300)) < 0.5).astype(float)
+    p = np.clip(0.5 + 0.2 * (y - 0.5) + rng.normal(0, 0.2, y.shape), 0, 1)
+    p[:, :20] = 0.5  # ties
+    m = _row_metrics(y, p)
+    for r in range(5):
+        assert m["auc"][r] == pytest.approx(auc(y[r], p[r]))
+        assert m["ece"][r] == pytest.approx(ece(y[r], p[r]))
+        assert m["brier"][r] == pytest.approx(np.mean((p[r] - y[r]) ** 2))
+
+
+def test_paired_comparisons_average_seeds_and_pair_filings(tmp_path):
+    import yaml
+
+    from nopeeking.eval.compare import compare_methods
+
+    cfg = _make(tmp_path)
+    root = cfg.run_results_dir
+    df = pd.read_parquet(cfg.dataset_path)
+    post = df[df["split"] == "test_post"]
+    run_cfg = tmp_path / "run.yaml"
+    run_cfg.write_text(yaml.safe_dump({"base_model": "fake/model"}))
+    rng = np.random.default_rng(0)
+    good = post["text"].str.contains("record revenue").to_numpy()
+    for name, signal in (("sft_hindsight-st", 0.3), ("sft_hindsight-st-s1", 0.3), ("sft_control-st", 0.0)):
+        p = np.clip(0.5 + signal * (good - 0.5) + rng.normal(0, 0.05, len(post)), 0, 1)
+        for sub in ("methods", "predictions"):
+            (root / sub).mkdir(parents=True, exist_ok=True)
+        pd.DataFrame({"id": post["id"], "p_up": p}).to_parquet(
+            root / "predictions" / f"adapter__{name}.parquet"
+        )
+        metrics = {"test_post": {"auc": 0.6, "brier": 0.2, "ece": 0.05}}
+        res = {"run": name, "config": str(run_cfg), "metrics": metrics}
+        (root / "methods" / f"{name}.json").write_text(json.dumps(res))
+    zs = post.iloc[:40]
+    pd.DataFrame({"id": zs["id"], "variant": "original", "p_up": 0.5}).to_parquet(
+        root / "predictions" / "probe__fake__model__512.parquet"
+    )
+
+    comps = {c["key"]: c for c in compare_methods(cfg, n_boot=200)}
+    hc = comps["hindsight_vs_control"]
+    assert sorted(hc["a"]) == ["sft_hindsight-st", "sft_hindsight-st-s1"] and hc["b"] == ["sft_control-st"]
+    assert hc["n"] == len(post) and hc["auc_diff_lo"] > 0 and hc["brier_diff_hi"] < 0
+    assert hc["auc_diff"] == pytest.approx(hc["a_auc"] - hc["b_auc"])
+    assert comps["hindsight_vs_zero_shot"]["n"] == 40  # only the filings the zero-shot probe scored
+    assert "dpo_vs_sft" not in comps

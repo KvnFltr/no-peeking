@@ -130,6 +130,19 @@ def posttrain_table(trained: list[dict]) -> str:
     return head + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n"
 
 
+def compare_table(comparisons: list[dict]) -> str:
+    lines = [
+        f"{tex(c['question'])} & {c['n']:,} & {ci(c, 'auc_diff')} & {ci(c, 'brier_diff')} & "
+        f"{ci(c, 'ece_diff')} \\\\"
+        for c in comparisons
+    ]
+    head = (
+        "\\begin{tabular}{lrccc}\n\\toprule\nComparison (A $-$ B) & $n$ & $\\Delta$AUC & $\\Delta$Brier & "
+        "$\\Delta$ECE \\\\\n\\midrule\n"
+    )
+    return head + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n"
+
+
 def filterlog_table(flog: list[dict]) -> str:
     def fmt(x: int | None) -> str:
         return "" if x is None else f"{x:,}"
@@ -169,6 +182,7 @@ def write_latex(
     stats: dict,
     flog: list[dict],
     extra: dict[str, str] | None = None,
+    comparisons: list[dict] | None = None,
 ) -> list[Path]:
     out = cfg.run_results_dir / "tables"
     out.mkdir(parents=True, exist_ok=True)
@@ -178,6 +192,7 @@ def write_latex(
         "main": main_table(method_rows),
         "probe": probe_table(gaps),
         "posttrain": posttrain_table(trained),
+        "compare": compare_table(comparisons or []),
         "filterlog": filterlog_table(flog),
         "prompts": prompts_tex(),
     }

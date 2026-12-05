@@ -100,6 +100,11 @@ for f in ('nopeek8k.parquet', 'stats.json', 'filter_log.json'):
     shutil.copy(os.path.join(src, f), os.path.join(data, f))
 for f in glob.glob(os.path.join(src, 'rationales__*')):
     shutil.copy(f, os.path.join(data, 'rationales', os.path.basename(f).split('__', 1)[1]))
+# adapters from an earlier job (--source): /kaggle/input/<job>/outputs/<adapter>/adapter_config.json
+for f in glob.glob('/kaggle/input/**/outputs/*/adapter_config.json', recursive=True):
+    shutil.copytree(os.path.dirname(f), os.path.join('outputs', os.path.basename(os.path.dirname(f))),
+                    dirs_exist_ok=True)
+    print('adapter from an earlier job:', os.path.dirname(f), flush=True)
 start = time.time()
 for cmd in {cmds!r}:
     try:
@@ -121,7 +126,7 @@ for top, dest in (('results', 'results'), ('outputs', 'outputs'), ('logs', 'logs
 """
 
 
-def push_job(job: str, config: str, cmds: list[str], gpu: str) -> None:
+def push_job(job: str, config: str, cmds: list[str], gpu: str, sources: list[str] | None = None) -> None:
     cfg = load_config(config)
     user = _username()
     sha = _commit()
@@ -140,6 +145,7 @@ def push_job(job: str, config: str, cmds: list[str], gpu: str) -> None:
             "enable_internet": True,
             "machine_shape": gpu if gpu != "none" else "",
             "dataset_sources": [f"{user}/{dataset_slug(cfg.name)}"],
+            "kernel_sources": [f"{user}/nopeeking-{s}" for s in sources or []],
         }
         (d / "kernel-metadata.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
         print(_kaggle("kernels", "push", "-p", str(d)))
@@ -179,6 +185,7 @@ def main() -> None:
     b.add_argument("--config", required=True)
     b.add_argument("--cmd", dest="cmds", action="append", required=True, help="shell command, repeatable")
     b.add_argument("--gpu", default="NvidiaTeslaT4", help="Kaggle machine shape, or 'none' for CPU")
+    b.add_argument("--source", dest="sources", action="append", help="earlier job whose output to mount")
     c = sub.add_parser("status")
     c.add_argument("job")
     e = sub.add_parser("pull")
@@ -188,7 +195,7 @@ def main() -> None:
     if args.action == "push-data":
         push_data(args.config)
     elif args.action == "push-job":
-        push_job(args.job, args.config, args.cmds, args.gpu)
+        push_job(args.job, args.config, args.cmds, args.gpu, args.sources)
     elif args.action == "status":
         status(args.job)
     else:
