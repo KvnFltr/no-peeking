@@ -14,6 +14,7 @@ from nopeeking.train.common import (
     load_run,
     load_tokenizer,
     lora_config,
+    prompt_chars,
     save_run_card,
     train_rows,
     trainer_args,
@@ -23,13 +24,15 @@ from nopeeking.train.rewards import REWARDS
 log = logging.getLogger(__name__)
 
 
-def build_prompts(run: dict, cfg) -> list[dict]:
+def build_prompts(run: dict, cfg, tok) -> list[dict]:
     rows = train_rows(cfg)
     if run.get("max_prompts") and len(rows) > run["max_prompts"]:
         rows = rows.sample(n=run["max_prompts"], random_state=cfg.seed)
     return [
         {
-            "prompt": reasoning_messages(r, max_chars=run.get("max_chars", 4000), horizon=cfg.horizon),
+            "prompt": reasoning_messages(
+                r, max_chars=prompt_chars(tok, r, run, cfg.horizon), horizon=cfg.horizon
+            ),
             "y_up": int(r["y_up"]),
             "text": str(r["text"]),
         }
@@ -37,13 +40,14 @@ def build_prompts(run: dict, cfg) -> list[dict]:
     ]
 
 
-def train(config_path: str) -> str:
+def train(config_path: str, seed: int | None = None) -> str:
     from datasets import Dataset
     from trl import GRPOConfig, GRPOTrainer
 
-    run, cfg = load_run(config_path)
+    run, cfg = load_run(config_path, seed)
     rewards = run.get("rewards", {"outcome": 1.0})
-    prompts = build_prompts(run, cfg)
+    tok = load_tokenizer(run["base_model"])
+    prompts = build_prompts(run, cfg, tok)
     log.info("GRPO %s: %d prompts, rewards %s", run["output_dir"], len(prompts), rewards)
     g = run.get("grpo", {})
     args = GRPOConfig(
@@ -66,7 +70,7 @@ def train(config_path: str) -> str:
         reward_funcs=[REWARDS[k] for k in rewards],
         args=args,
         train_dataset=Dataset.from_list(prompts),
-        processing_class=load_tokenizer(run["base_model"]),
+        processing_class=tok,
         peft_config=lora_config(run),
     )
     result = trainer.train()

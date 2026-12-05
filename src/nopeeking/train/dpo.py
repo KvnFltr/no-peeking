@@ -12,6 +12,7 @@ from nopeeking.train.common import (
     load_run,
     load_tokenizer,
     lora_config,
+    prompt_chars,
     save_run_card,
     train_rows,
     trainer_args,
@@ -20,31 +21,38 @@ from nopeeking.train.common import (
 log = logging.getLogger(__name__)
 
 
-def build_pairs(run: dict, cfg) -> list[dict]:
+def build_pairs(run: dict, cfg, tok) -> list[dict]:
     from nopeeking.train.rationales import load_kept
 
     rows = train_rows(cfg).set_index("id", drop=False)
-    chosen = load_kept(cfg, "hindsight").set_index("id")["completion"]
+    chosen = load_kept(cfg, "hindsight").set_index("id")
     rejected = load_kept(cfg, "flipped").set_index("id")["completion"]
     ids = [i for i in chosen.index.intersection(rejected.index) if i in rows.index]
-    return [
-        {
-            "prompt": reasoning_messages(
-                rows.loc[i], max_chars=run.get("max_chars", 6000), horizon=cfg.horizon
-            ),
-            "chosen": [{"role": "assistant", "content": chosen[i]}],
-            "rejected": [{"role": "assistant", "content": rejected[i]}],
-        }
-        for i in ids
-    ]
+    pairs = []
+    for i in ids:
+        r = rows.loc[i]
+        chars = (
+            int(chosen.at[i, "prompt_chars"])
+            if "prompt_chars" in chosen
+            else prompt_chars(tok, r, run, cfg.horizon)
+        )
+        pairs.append(
+            {
+                "prompt": reasoning_messages(r, max_chars=chars, horizon=cfg.horizon),
+                "chosen": [{"role": "assistant", "content": chosen.at[i, "completion"]}],
+                "rejected": [{"role": "assistant", "content": rejected[i]}],
+            }
+        )
+    return pairs
 
 
-def train(config_path: str) -> str:
+def train(config_path: str, seed: int | None = None) -> str:
     from datasets import Dataset
     from trl import DPOConfig, DPOTrainer
 
-    run, cfg = load_run(config_path)
-    pairs = build_pairs(run, cfg)
+    run, cfg = load_run(config_path, seed)
+    tok = load_tokenizer(run["base_model"])
+    pairs = build_pairs(run, cfg, tok)
     log.info("DPO %s: %d pairs", run["output_dir"], len(pairs))
     args = DPOConfig(
         **filter_kwargs(
@@ -61,7 +69,7 @@ def train(config_path: str) -> str:
         model=load_policy(run),
         args=args,
         train_dataset=Dataset.from_list(pairs),
-        processing_class=load_tokenizer(run["base_model"]),
+        processing_class=tok,
         peft_config=lora_config(run),
     )
     result = trainer.train()

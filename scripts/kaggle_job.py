@@ -6,9 +6,11 @@
     python scripts/kaggle_job.py status probe-qwen25
     python scripts/kaggle_job.py pull probe-qwen25 --config configs/v1.yaml
 
-Datasets and notebooks are created private. Credentials come from ~/.kaggle/kaggle.json (never read here).
-The job installs `nopeeking` from GitHub at the current commit, so push your commits before launching a job.
-Only predictions come back; metrics, portfolios and reports are recomputed locally from them.
+Datasets and notebooks are created private. Credentials are the `kaggle` CLI's own (`kaggle auth login` or
+~/.kaggle/kaggle.json, never read here). The job installs `nopeeking` from GitHub at the current commit, so push
+your commits before launching a job. Teacher rationales travel with the dataset (re-run push-data after pulling
+them). Only raw outputs come back (predictions, generations, rationales, adapters under outputs/kaggle/<job>);
+metrics, portfolios and reports are recomputed locally from them (`nopeeking eval-adapter --cached`, ...).
 """
 
 from __future__ import annotations
@@ -67,6 +69,10 @@ def push_data(config: str) -> None:
         d = Path(tmp)
         for name in ("nopeek8k.parquet", "stats.json", "filter_log.json"):
             shutil.copy(cfg.dataset_dir / name, d / name)
+        # Kaggle datasets are flat: rationales/<variant>.parquet travels as rationales__<variant>.parquet
+        rat = cfg.dataset_dir / "rationales"
+        for f in sorted(rat.glob("*")) if rat.is_dir() else []:
+            shutil.copy(f, d / f"rationales__{f.name}")
         meta = {
             "title": f"NoPeek-8K {cfg.name}",
             "id": f"{user}/{dataset_slug(cfg.name)}",
@@ -80,28 +86,38 @@ def push_data(config: str) -> None:
             print(_kaggle("datasets", "create", "-p", str(d), "-q"))
 
 
-RUNNER = """import os, subprocess, shutil, sys, glob
+RUNNER = """import glob, os, shutil, subprocess, time
 def sh(cmd):
     print('$', cmd, flush=True)
-    subprocess.run(cmd, shell=True, check=True)
+    subprocess.run(cmd, shell=True, check=True, executable='/bin/bash')
 sh('git clone -q {repo} repo && cd repo && git checkout -q {sha}')
 os.chdir('repo')
 sh('pip -q install -e ".[train]" bitsandbytes')
-src = glob.glob('/kaggle/input/{slug}/nopeek8k.parquet') + glob.glob('/kaggle/input/*/{slug}/nopeek8k.parquet') \\
-    + glob.glob('/kaggle/input/**/nopeek8k.parquet', recursive=True)
-os.makedirs('data/processed/{name}', exist_ok=True)
+src = os.path.dirname(glob.glob('/kaggle/input/**/nopeek8k.parquet', recursive=True)[0])
+data = 'data/processed/{name}'
+os.makedirs(data + '/rationales', exist_ok=True)
 for f in ('nopeek8k.parquet', 'stats.json', 'filter_log.json'):
-    shutil.copy(os.path.join(os.path.dirname(src[0]), f), 'data/processed/{name}/' + f)
+    shutil.copy(os.path.join(src, f), os.path.join(data, f))
+for f in glob.glob(os.path.join(src, 'rationales__*')):
+    shutil.copy(f, os.path.join(data, 'rationales', os.path.basename(f).split('__', 1)[1]))
+start = time.time()
 for cmd in {cmds!r}:
     try:
         sh(cmd)
     except subprocess.CalledProcessError as err:
         print('FAILED:', cmd, err, flush=True)
-shutil.copytree('results', '/kaggle/working/results', dirs_exist_ok=True)
-for extra in ('outputs', 'logs'):
-    if os.path.isdir(extra):
-        shutil.copytree(extra, '/kaggle/working/' + extra, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns('*.safetensors.tmp', 'checkpoint-*'))
+# send back only what this job wrote, not the files already committed in the checkout
+for top, dest in (('results', 'results'), ('outputs', 'outputs'), ('logs', 'logs'),
+                  (data + '/rationales', 'rationales')):
+    for root, _, files in os.walk(top):
+        if 'checkpoint-' in root:
+            continue
+        for f in files:
+            path = os.path.join(root, f)
+            if os.path.getmtime(path) >= start:
+                target = os.path.join('/kaggle/working', dest, os.path.relpath(path, top))
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                shutil.copy(path, target)
 """
 
 
@@ -138,17 +154,19 @@ def pull(job: str, config: str) -> None:
     out = ROOT / "outputs" / "kaggle" / job
     out.mkdir(parents=True, exist_ok=True)
     print(_kaggle("kernels", "output", f"{_username()}/nopeeking-{job}", "-p", str(out), "-o"))
-    src = out / "results" / cfg.name / "predictions"
-    if src.is_dir():
-        dst = cfg.run_results_dir / "predictions"
-        dst.mkdir(parents=True, exist_ok=True)
-        for f in src.glob("*.parquet"):
-            shutil.copy(f, dst / f.name)
-            print("predictions:", dst / f.name)
-    for sub in ("rationales",):
-        r = out / "results" / cfg.name / sub
-        if r.is_dir():
-            shutil.copytree(r, cfg.run_results_dir / sub, dirs_exist_ok=True)
+    res = out / "results" / cfg.name
+    for sub in ("predictions", "generations"):
+        for f in sorted((res / sub).glob("*.parquet")) if (res / sub).is_dir() else []:
+            dst = cfg.run_results_dir / sub / f.name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(f, dst)
+            print(f"{sub}:", dst)
+    rat = out / "rationales"
+    if rat.is_dir() and any(rat.iterdir()):
+        shutil.copytree(rat, cfg.dataset_dir / "rationales", dirs_exist_ok=True)
+        print("rationales:", cfg.dataset_dir / "rationales")
+    if (out / "outputs").is_dir():
+        print("adapters:", ", ".join(sorted(p.name for p in (out / "outputs").iterdir() if p.is_dir())))
 
 
 def main() -> None:

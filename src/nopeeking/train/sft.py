@@ -11,6 +11,7 @@ from nopeeking.train.common import (
     load_run,
     load_tokenizer,
     lora_config,
+    prompt_chars,
     save_run_card,
     train_rows,
     trainer_args,
@@ -19,13 +20,13 @@ from nopeeking.train.common import (
 log = logging.getLogger(__name__)
 
 
-def build_examples(run: dict, cfg) -> list[dict]:
+def build_examples(run: dict, cfg, tok) -> list[dict]:
     rows = train_rows(cfg).set_index("id", drop=False)
-    max_chars = run.get("max_chars", 6000)
+    h = cfg.horizon
     if run["data"] == "direct_label":
         return [
             {
-                "prompt": direct_messages(r, max_chars=max_chars, horizon=cfg.horizon),
+                "prompt": direct_messages(r, max_chars=prompt_chars(tok, r, run, h, direct=True), horizon=h),
                 "completion": [{"role": "assistant", "content": "Yes" if r["y_up"] else "No"}],
             }
             for _, r in rows.iterrows()
@@ -34,21 +35,26 @@ def build_examples(run: dict, cfg) -> list[dict]:
 
     kept = load_kept(cfg, run["rationale_variant"])
     kept = kept[kept["id"].isin(rows.index)]
-    return [
-        {
-            "prompt": reasoning_messages(rows.loc[k["id"]], max_chars=max_chars, horizon=cfg.horizon),
-            "completion": [{"role": "assistant", "content": k["completion"]}],
-        }
-        for _, k in kept.iterrows()
-    ]
+    out = []
+    for _, k in kept.iterrows():
+        r = rows.loc[k["id"]]
+        chars = int(k["prompt_chars"]) if "prompt_chars" in k else prompt_chars(tok, r, run, h)
+        out.append(
+            {
+                "prompt": reasoning_messages(r, max_chars=chars, horizon=h),
+                "completion": [{"role": "assistant", "content": k["completion"]}],
+            }
+        )
+    return out
 
 
-def train(config_path: str) -> str:
+def train(config_path: str, seed: int | None = None) -> str:
     from datasets import Dataset
     from trl import SFTConfig, SFTTrainer
 
-    run, cfg = load_run(config_path)
-    examples = build_examples(run, cfg)
+    run, cfg = load_run(config_path, seed)
+    tok = load_tokenizer(run["base_model"])
+    examples = build_examples(run, cfg, tok)
     log.info("SFT %s: %d examples", run["output_dir"], len(examples))
     args = SFTConfig(
         **filter_kwargs(
@@ -60,7 +66,7 @@ def train(config_path: str) -> str:
         model=load_policy(run),
         args=args,
         train_dataset=Dataset.from_list(examples),
-        processing_class=load_tokenizer(run["base_model"]),
+        processing_class=tok,
         peft_config=lora_config(run),
     )
     result = trainer.train()

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from nopeeking.config import DataConfig
 from nopeeking.eval.baselines import run_baselines
@@ -167,3 +168,99 @@ def test_scaling_joint_bootstrap_matches_per_model_did(tmp_path, monkeypatch):
     assert sc["slope_per_decade"] == 0 and sc["slope_per_decade_lo"] == 0 and sc["slope_per_decade_hi"] == 0
     macros = summary_macros({}, probes, sc)
     assert macros["Probe N Models"] == "3" and macros["Scaling N Models"] == "3"
+
+
+class _CharTok:
+    """Four characters per token, no chat template (``chat_text`` then joins the messages)."""
+
+    chat_template = None
+
+    def encode(self, text, add_special_tokens=False):
+        return list(range(len(text) // 4 + 1))
+
+
+def test_prompts_are_sized_to_the_token_budget_not_cut(tmp_path):
+    from nopeeking.eval.llm import chat_text, fit_chars
+    from nopeeking.prompts import reasoning_messages
+    from nopeeking.train.common import prompt_chars
+
+    cfg = _make(tmp_path)
+    row = pd.read_parquet(cfg.dataset_path).iloc[0].to_dict()
+    row["text"] = "Revenue rose 12% to $4.1 billion. " * 400  # ~13,600 characters
+    tok = _CharTok()
+    n_tokens = lambda c: len(tok.encode(chat_text(tok, reasoning_messages(row, max_chars=c))))  # noqa: E731
+    chars = fit_chars(tok, lambda c: reasoning_messages(row, max_chars=c), max_tokens=900, max_chars=6000)
+    assert n_tokens(chars) <= 900 < n_tokens(6000)
+    assert n_tokens(chars) > 800  # shrinks to the budget, not far below it
+    msgs = reasoning_messages(row, max_chars=chars)
+    assert msgs[-1]["content"].rstrip().endswith(reasoning_messages(row)[-1]["content"].rstrip()[-40:])
+    assert prompt_chars(tok, row, {"max_prompt_tokens": 900, "max_chars": 6000}, horizon=3) == chars
+    assert prompt_chars(tok, row, {"max_prompt_tokens": 10_000, "max_chars": 6000}, horizon=3) == 6000
+
+
+def test_load_run_seed_suffixes_the_output_dir(tmp_path):
+    import yaml
+
+    from nopeeking.train.common import load_run
+
+    _make(tmp_path)
+    data = tmp_path / "data.yaml"
+    data.write_text(yaml.safe_dump({"name": "synthetic", "results_dir": str(tmp_path / "results")}))
+    path = tmp_path / "run.yaml"
+    path.write_text(
+        yaml.safe_dump({"dataset_config": str(data), "output_dir": "out/x", "train": {"seed": 0}})
+    )
+    assert load_run(path)[0]["output_dir"] == "out/x"
+    assert load_run(path, seed=0)[0]["output_dir"] == "out/x"
+    run, _ = load_run(path, seed=2)
+    assert run["output_dir"] == "out/x-s2" and run["train"]["seed"] == 2
+
+
+def test_eval_adapter_cached_recomputes_metrics_without_a_model(tmp_path):
+    import yaml
+
+    from nopeeking.train.evaluate import evaluate_adapter
+
+    cfg = _make(tmp_path)
+    data = tmp_path / "data.yaml"
+    data.write_text(
+        yaml.safe_dump(
+            {
+                "name": "synthetic",
+                "start": "2018-01-01",
+                "end": "2026-06-30",
+                "cache_dir": str(tmp_path / "cache"),
+                "out_dir": str(tmp_path / "processed"),
+                "results_dir": str(tmp_path / "results"),
+            }
+        )
+    )
+    run = tmp_path / "run.yaml"
+    run.write_text(
+        yaml.safe_dump(
+            {
+                "dataset_config": str(data),
+                "base_model": "no-model",
+                "data": "rationales",
+                "output_dir": str(tmp_path / "out" / "sft_x"),
+                "train": {"seed": 0},
+            }
+        )
+    )
+    df = pd.read_parquet(cfg.dataset_path)
+    ev = df[df["split"].isin(["val", "test_post"])]
+    p = np.where(ev["text"].str.contains("record revenue"), 0.7, 0.3)
+    p[::10] = np.nan  # unparsable answers
+    gen = pd.DataFrame({"id": ev["id"], "p_up": p, "completion": "...", "fact_precision": 1.0, "leak": False})
+    for sub, frame, name in (
+        ("generations", gen, "sft_x-s1.parquet"),
+        ("predictions", gen[["id"]].assign(p_up=gen["p_up"].fillna(0.5)), "adapter__sft_x-s1.parquet"),
+    ):
+        (cfg.run_results_dir / sub).mkdir(parents=True, exist_ok=True)
+        frame.to_parquet(cfg.run_results_dir / sub / name, index=False)
+
+    out = json.loads(Path(evaluate_adapter(str(run), seed=1, cached=True)).read_text())
+    assert out["run"] == "sft_x-s1" and out["seed"] == 1 and out["n_eval"] == len(ev)
+    assert out["parse_failure_rate"] == pytest.approx(np.isnan(p).mean())
+    assert out["metrics"]["test_post"]["auc"] > 0.6
+    assert "portfolio" in out["metrics"]

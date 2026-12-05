@@ -71,3 +71,13 @@ selection.
   exploratory, not as a confirmatory test. With six models the slope interval excluded zero; after adding the
   seventh (Qwen3-4B) it no longer does. A leave-one-model-out check was then added to the same analysis and is
   reported with it, so that the dependence on single models is visible.
+* 2026-12-05, GPU runs (Kaggle, 2x T4): Qwen2.5-7B, Qwen3-8B and OLMo-2-7B are scored with the same sample and
+  512-token prompts as the smaller models, in float16 split over both GPUs instead of the 4-bit weights planned for
+  a single 16 GB card, so that no model in the size comparison is quantized. Phi-3.5-mini first failed because its
+  SentencePiece tokenizer starts " Yes" and " No" with the same bare-space token; the answer tokens now skip
+  whitespace-only pieces (the token ids of every other model are unchanged, checked for all of them).
+* 2026-12-05, before any rationale was generated or any student trained: reasoning prompts were cut to 6,000
+  characters and then truncated by the tokenizer at 1,536 tokens, which would have removed the question and the
+  answer format from 55% of student prompts (63% of teacher prompts) and truncated most SFT targets. The filing
+  excerpt is now shortened until the whole prompt fits 1,024 tokens, identically for teacher, student and
+  evaluation (the student is trained and scored on exactly the excerpt its rationale was written from).

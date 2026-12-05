@@ -27,6 +27,31 @@ def chat_text(tok, messages: list[dict[str, str]]) -> str:
     )
 
 
+def native_bf16() -> bool:
+    """bf16 in hardware (Ampere or newer). ``torch.cuda.is_bf16_supported()`` also says yes on a T4, where bf16
+    is emulated and several times slower than fp16."""
+    import torch
+
+    return torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8
+
+
+def fit_chars(
+    tok, make_messages: Callable[[int], list[dict[str, str]]], max_tokens: int, max_chars: int
+) -> int:
+    """Largest filing excerpt (in characters, at most ``max_chars``) whose chat prompt fits ``max_tokens``.
+
+    Prompts are sized here instead of being cut by the tokenizer: a right cut drops the question and the answer
+    format at the end of the prompt, a left cut drops the system prompt.
+    """
+    chars = max_chars
+    for _ in range(10):
+        n = len(tok.encode(chat_text(tok, make_messages(chars)), add_special_tokens=False))
+        if n <= max_tokens or chars <= 200:
+            return chars
+        chars = max(200, int(chars * max_tokens / n * 0.95))
+    return chars
+
+
 def load_model(model_id: str, device: str | None = None, dtype: str = "auto", adapter: str | None = None):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -46,7 +71,7 @@ def load_model(model_id: str, device: str | None = None, dtype: str = "auto", ad
             if device == "cpu":
                 torch_dtype = torch.float32
             else:
-                torch_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+                torch_dtype = torch.bfloat16 if native_bf16() else torch.float16
         else:
             torch_dtype = getattr(torch, dtype)
         kwargs["dtype"] = torch_dtype
@@ -89,11 +114,13 @@ class YesNoScorer:
             torch.set_num_threads(max(1, torch.get_num_threads()))
 
     def _first_ids(self, words: Sequence[str]) -> list[int]:
-        ids = {
-            self.tok.encode(w, add_special_tokens=False)[0]
-            for w in words
-            if self.tok.encode(w, add_special_tokens=False)
-        }
+        """First token of each answer word, skipping whitespace-only pieces: SentencePiece tokenizers
+        (Llama, Phi-3) encode " Yes" as ["▁", "Yes"], and that bare "▁" would be shared with " No"."""
+        ids = set()
+        for w in words:
+            toks = [t for t in self.tok.encode(w, add_special_tokens=False) if self.tok.decode([t]).strip()]
+            if toks:
+                ids.add(toks[0])
         return sorted(ids)
 
     def render(self, messages: list[dict[str, str]]) -> list[int]:

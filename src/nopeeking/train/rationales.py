@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from nopeeking.prompts import reasoning_messages
-from nopeeking.train.common import load_run, train_rows
+from nopeeking.train.common import load_run, prompt_chars, train_rows
 from nopeeking.train.rewards import fact_precision, leak_flags
 
 log = logging.getLogger(__name__)
@@ -85,6 +85,9 @@ def generate_rationales(config_path: str) -> str:
         rows = rows.sample(n=run["max_filings"], random_state=cfg.seed).reset_index(drop=True)
     tok, model, _ = load_model(run["teacher"], dtype=run.get("teacher_dtype", "4bit"))
     tok.padding_side = "left"
+    # the excerpt is sized for the student prompt (same tokenizer family), so the student later sees exactly
+    # the text the rationale was written from; the teacher prompt adds the outcome note on top
+    rows["prompt_chars"] = [prompt_chars(tok, r, run, cfg.horizon) for _, r in rows.iterrows()]
     gen = run.get("generation", {})
     out_dir = cfg.dataset_dir / "rationales"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -99,16 +102,10 @@ def generate_rationales(config_path: str) -> str:
         for i in range(0, len(todo), bs):
             batch = todo.iloc[i : i + bs]
             prompts = [
-                chat_text(tok, build_messages(r, variant, run.get("max_chars", 6000), cfg.horizon))
+                chat_text(tok, build_messages(r, variant, int(r["prompt_chars"]), cfg.horizon))
                 for _, r in batch.iterrows()
             ]
-            enc = tok(
-                prompts,
-                return_tensors="pt",
-                padding=True,
-                truncation=True,
-                max_length=run.get("max_prompt_tokens", 1536),
-            ).to(model.device)
+            enc = tok(prompts, return_tensors="pt", padding=True).to(model.device)
             with torch.no_grad():
                 outs = model.generate(
                     **enc,
@@ -125,6 +122,7 @@ def generate_rationales(config_path: str) -> str:
                         "id": r["id"],
                         "split": r["split"],
                         "variant": variant,
+                        "prompt_chars": int(r["prompt_chars"]),
                         "completion": text.strip(),
                         **check(text, r, variant, run.get("min_fact_precision", 0.8)),
                     }

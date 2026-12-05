@@ -92,13 +92,16 @@ def _cmd_train(args: argparse.Namespace) -> None:
         from nopeeking.train.dpo import train
     else:
         from nopeeking.train.grpo import train
-    print(f"saved adapter to {train(args.config)}")
+    print(f"saved adapter to {train(args.config, seed=args.seed)}")
 
 
 def _cmd_eval_adapter(args: argparse.Namespace) -> None:
     from nopeeking.train.evaluate import evaluate_adapter
 
-    print(f"wrote {evaluate_adapter(args.config, splits=tuple(args.splits))}")
+    path = evaluate_adapter(
+        args.config, splits=tuple(args.splits), batch_size=args.batch_size, seed=args.seed, cached=args.cached
+    )
+    print(f"wrote {path}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -143,11 +146,17 @@ def build_parser() -> argparse.ArgumentParser:
     tr = sub.add_parser("train", help="post-train a student with LoRA")
     tr.add_argument("method", choices=["sft", "dpo", "grpo"])
     tr.add_argument("--config", required=True)
+    tr.add_argument("--seed", type=int, default=None, help="re-seed; output_dir gets a -s<seed> suffix")
     tr.set_defaults(func=_cmd_train, log_name="train")
 
     ev = sub.add_parser("eval-adapter", help="evaluate a trained adapter on val + post-cutoff test")
     ev.add_argument("--config", required=True)
     ev.add_argument("--splits", nargs="+", default=["val", "test_post"])
+    ev.add_argument("--seed", type=int, default=None, help="evaluate the adapter trained with this --seed")
+    ev.add_argument("--batch-size", type=int, default=8)
+    ev.add_argument(
+        "--cached", action="store_true", help="recompute metrics from saved predictions, no model"
+    )
     ev.set_defaults(func=_cmd_eval_adapter, log_name="eval_adapter")
     return p
 

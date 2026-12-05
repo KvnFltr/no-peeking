@@ -16,9 +16,15 @@ from nopeeking.config import DataConfig, load_config
 log = logging.getLogger(__name__)
 
 
-def load_run(path: str | Path) -> tuple[dict, DataConfig]:
+def load_run(path: str | Path, seed: int | None = None) -> tuple[dict, DataConfig]:
+    """Run config; ``seed`` (if it differs from the config's) re-seeds training and suffixes ``-s<seed>`` to the
+    output directory, so repeated seeds of one run sit side by side."""
     run = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     run["_path"] = str(path)
+    train = run.setdefault("train", {})
+    if seed is not None and seed != train.get("seed", 0):
+        train["seed"] = seed
+        run["output_dir"] = f"{run['output_dir']}-s{seed}"
     return run, load_config(run["dataset_config"])
 
 
@@ -34,9 +40,11 @@ def filter_kwargs(config_cls: type, kwargs: dict[str, Any]) -> dict[str, Any]:
 def precision_kwargs() -> dict[str, bool]:
     import torch
 
+    from nopeeking.eval.llm import native_bf16
+
     if not torch.cuda.is_available():
         return {}
-    return {"bf16": True} if torch.cuda.is_bf16_supported() else {"fp16": True}
+    return {"bf16": True} if native_bf16() else {"fp16": True}
 
 
 def lora_config(run: dict):
@@ -82,15 +90,37 @@ def load_tokenizer(model_id: str):
 
 
 def load_policy(run: dict):
-    """Base model, optionally with a previous LoRA adapter merged in (e.g. GRPO on top of SFT)."""
+    """Base model, optionally with a previous LoRA adapter merged in (e.g. GRPO on top of SFT).
+
+    bf16 weights where the GPU has bf16; otherwise fp32 master weights trained under fp16 autocast (T4)."""
+    import torch
     from transformers import AutoModelForCausalLM
 
-    model = AutoModelForCausalLM.from_pretrained(run["base_model"], dtype="auto")
+    from nopeeking.eval.llm import native_bf16
+
+    dtype = torch.bfloat16 if native_bf16() else torch.float32
+    model = AutoModelForCausalLM.from_pretrained(run["base_model"], dtype=dtype)
     if run.get("init_adapter"):
         from peft import PeftModel
 
         model = PeftModel.from_pretrained(model, run["init_adapter"]).merge_and_unload()
     return model
+
+
+def prompt_chars(tok, row, run: dict, horizon: int, direct: bool = False) -> int:
+    """Filing excerpt length (characters) for one prompt: as long as possible (up to ``max_chars``) while the
+    whole chat prompt fits ``max_prompt_tokens``. The teacher, the student and the evaluation all use it, so a
+    student is trained and scored on exactly the excerpt its rationale was written from."""
+    from nopeeking.eval.llm import fit_chars
+    from nopeeking.prompts import direct_messages, reasoning_messages
+
+    make = direct_messages if direct else reasoning_messages
+    return fit_chars(
+        tok,
+        lambda c: make(row, max_chars=c, horizon=horizon),
+        run.get("max_prompt_tokens", 1024),
+        run.get("max_chars", 6000),
+    )
 
 
 def train_rows(cfg: DataConfig, splits: tuple[str, ...] = ("train",)) -> pd.DataFrame:

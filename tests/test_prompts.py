@@ -84,3 +84,28 @@ def test_last_logits_keeps_only_the_last_position_when_supported():
     full = old._last_logits(ids, ids, ids)
     assert old._keep_key is None
     assert full.tolist() == _OldModel()(ids, ids, ids).logits[:, -1, :].tolist()
+
+
+class _SentencePieceTok:
+    """ " Yes" -> ["▁", "Yes"] as in Llama/Phi-3 tokenizers; the bare "▁" piece is shared by every word."""
+
+    def __init__(self):
+        self.vocab = {"▁": 0, "Yes": 1, "No": 2, "yes": 3, "no": 4, "YES": 5, "NO": 6}
+
+    def encode(self, text, add_special_tokens=False):
+        word = text.strip()
+        return ([0] if text.startswith(" ") else []) + [self.vocab[word]]
+
+    def decode(self, ids):
+        inv = {v: k for k, v in self.vocab.items()}
+        return "".join(" " if i == 0 else inv[i] for i in ids)
+
+
+def test_first_ids_skip_whitespace_pieces():
+    from nopeeking.eval.llm import NO_WORDS, YES_WORDS, YesNoScorer
+
+    s = YesNoScorer.__new__(YesNoScorer)
+    s.tok = _SentencePieceTok()
+    yes, no = s._first_ids(YES_WORDS), s._first_ids(NO_WORDS)
+    assert yes == [1, 3, 5] and no == [2, 4, 6]
+    assert not set(yes) & set(no)
