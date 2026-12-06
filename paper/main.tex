@@ -208,13 +208,15 @@ Reasoning models answer with \texttt{Reasoning:}, \texttt{Prediction: Up|Down} a
 \texttt{Probability of outperforming: p}, which makes predictions parseable and calibration measurable.
 
 \paragraph{Hindsight distillation.}
-A teacher (Qwen2.5-7B-Instruct, 4-bit) receives the filing \emph{and} the realized outcome (direction and size of the
+A teacher (Qwen2.5-7B-Instruct, float16) receives the filing \emph{and} the realized outcome (direction and size of the
 market-adjusted move) and is asked to write the reasoning an analyst could have written before knowing it, citing only
 facts in the filing. Rationales are kept only if they parse, predict the conditioning direction, contain no outcome
 leakage (a pattern list covering post-filing price moves and hindsight phrasing) and reach a fact precision of at
 least 0.8, the share of numbers cited in the reasoning that also appear in the filing. A \emph{control} set is written
-with the same prompt but no outcome. Students (Qwen2.5-0.5B/1.5B-Instruct) are fine-tuned with LoRA
-\citep{hu2022lora} on each set; a direct-label SFT baseline learns the Yes/No answer only.
+with the same prompt but no outcome. The student (Qwen2.5-0.5B-Instruct) is fine-tuned with LoRA
+\citep{hu2022lora} on each set; a direct-label SFT baseline learns the Yes/No answer only. The three SFT arms train
+on the same filings, those whose hindsight and control rationales both passed the filters, with the same number of
+steps, so that they differ only in the training target; each is trained with three seeds.
 
 \paragraph{Preference optimization.}
 DPO pairs, for the same filing, the hindsight rationale for the realized outcome (chosen) with one written for the
@@ -225,18 +227,22 @@ Starting from the hindsight-SFT adapter we run GRPO \citep{shao2024deepseekmath}
 $R_{\mathrm{out}} = 1-2(\hat p-y)^2$, a bounded proper scoring rule \citep{brier1950verification} that rewards
 calibrated rather than merely confident answers \citep{damani2026beyond}; (b) $R_{\mathrm{out}}+0.5\,R_{\mathrm{ground}}$,
 where $R_{\mathrm{ground}}$ is the fact precision of the reasoning minus one if it leaks the outcome; and (c) an
-additional format reward. All methods share the number of optimizer steps and the effective batch size, and run on a
-free Kaggle GPU with TRL \citep{vonwerra2020trl}.
+additional format reward. DPO and the three GRPO variants share the budget, 90 optimizer steps of 16 training
+sequences (16 pairs, or 4 prompts with 4 sampled completions each), and run on free Kaggle T4 GPUs with TRL
+\citep{vonwerra2020trl}.
 
 \section{Experimental setup}
 \label{sec:setup}
 
 \paragraph{Models.}
 Zero-shot: open instruction models released before July 2025, so that the post-cutoff test is unseen by all of them:
-Qwen2.5 \citep{qwen2025qwen25} (0.5B, 1.5B, 3B; September 2024), Qwen3 \citep{qwen2025qwen3} (0.6B, 1.7B, 4B; April
-2025, thinking mode disabled) and SmolLM2 \citep{benallal2025smollm2} (1.7B; November 2024). Each is probed on the
-same seeded sample of 1{,}000 filings per split with a 512-token prompt budget, in float32 (bfloat16 for 4B) on
-4-vCPU machines; 7B--8B models are scored with 4-bit weights on a GPU. Non-LLM baselines: majority class (train base
+Qwen2.5 \citep{qwen2025qwen25} (0.5B, 1.5B, 3B, 7B; September 2024), Qwen3 \citep{qwen2025qwen3} (0.6B, 1.7B, 4B, 8B;
+April 2025, thinking mode disabled), SmolLM2 \citep{benallal2025smollm2} (1.7B; November 2024), OLMo~2
+\citep{olmo2024olmo2} (7B; November 2024) and Phi-3.5-mini \citep{abdin2024phi3} (3.8B; August 2024). Each is probed
+on the same seeded sample of 1{,}000 filings per split with a 512-token prompt budget. The Qwen and SmolLM2 models up
+to 4B run on 4-vCPU machines in float32 (bfloat16 for 4B); the others run on two 16\,GB T4 GPUs, the 7B--8B models in
+float16 split over both GPUs, so that no model is quantized, and Phi-3.5-mini in float32 because it overflows in
+float16 (T4 GPUs have no bfloat16). Non-LLM baselines: majority class (train base
 rate), event-type prior and TF-IDF with logistic regression (regularization chosen on validation AUC), evaluated on
 the full test splits.
 

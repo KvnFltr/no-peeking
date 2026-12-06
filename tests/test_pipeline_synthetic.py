@@ -198,6 +198,52 @@ def test_prompts_are_sized_to_the_token_budget_not_cut(tmp_path):
     assert prompt_chars(tok, row, {"max_prompt_tokens": 10_000, "max_chars": 6000}, horizon=3) == 6000
 
 
+def test_sft_arms_train_on_the_same_filings(tmp_path):
+    from nopeeking.train.sft import build_examples
+
+    cfg = _make(tmp_path)
+    train = pd.read_parquet(cfg.dataset_path).query("split == 'train'")
+    ids = train["id"].tolist()
+    (cfg.dataset_dir / "rationales").mkdir()
+    for variant, kept in (("hindsight", ids[:120]), ("control", ids[40:])):  # both kept: ids[40:120]
+        pd.DataFrame(
+            {
+                "id": ids,
+                "kept": [i in kept for i in ids],
+                "completion": [f"{variant} rationale for {i}" for i in ids],
+                "prompt_chars": 6000,
+            }
+        ).to_parquet(cfg.dataset_dir / "rationales" / f"{variant}.parquet")
+    common = set(ids[40:120])
+    base = {"max_prompt_tokens": 1024, "max_chars": 6000, "same_filings_as": ["hindsight", "control"]}
+    arms = {
+        "direct": {**base, "data": "direct_label"},
+        "hindsight": {**base, "data": "rationales", "rationale_variant": "hindsight"},
+        "control": {**base, "data": "rationales", "rationale_variant": "control"},
+    }
+    ex = {k: build_examples(run, cfg, _CharTok()) for k, run in arms.items()}
+    assert {len(v) for v in ex.values()} == {len(common)}
+    for v in ("hindsight", "control"):
+        assert {e["completion"][0]["content"] for e in ex[v]} == {f"{v} rationale for {i}" for i in common}
+    n_up = int(train.set_index("id").loc[sorted(common), "y_up"].sum())
+    assert sum(e["completion"][0]["content"] == "Yes" for e in ex["direct"]) == n_up
+    # without the restriction each arm keeps its own filings
+    solo = build_examples(
+        {k: v for k, v in arms["hindsight"].items() if k != "same_filings_as"}, cfg, _CharTok()
+    )
+    assert len(solo) == 120
+
+
+def test_warmup_is_a_fraction_of_the_steps_in_any_transformers():
+    pytest.importorskip("transformers")
+    from transformers import TrainingArguments
+
+    from nopeeking.train.common import warmup_kwargs
+
+    ((key, value),) = warmup_kwargs(0.05).items()
+    assert value == 0.05 and key in {f.name for f in __import__("dataclasses").fields(TrainingArguments)}
+
+
 def test_load_run_seed_suffixes_the_output_dir(tmp_path):
     import yaml
 

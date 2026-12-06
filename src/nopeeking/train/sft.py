@@ -21,7 +21,13 @@ log = logging.getLogger(__name__)
 
 
 def build_examples(run: dict, cfg, tok) -> list[dict]:
+    """``same_filings_as: [variants]`` restricts training to the filings whose rationales were kept for all of
+    those variants, so that the SFT arms differ only in their targets, not in which filings or how many."""
+    from nopeeking.train.rationales import kept_ids, load_kept
+
     rows = train_rows(cfg).set_index("id", drop=False)
+    if run.get("same_filings_as"):
+        rows = rows[rows.index.isin(kept_ids(cfg, run["same_filings_as"]))]
     h = cfg.horizon
     if run["data"] == "direct_label":
         return [
@@ -31,8 +37,6 @@ def build_examples(run: dict, cfg, tok) -> list[dict]:
             }
             for _, r in rows.iterrows()
         ]
-    from nopeeking.train.rationales import load_kept
-
     kept = load_kept(cfg, run["rationale_variant"])
     kept = kept[kept["id"].isin(rows.index)]
     out = []

@@ -58,8 +58,9 @@ with a TF-IDF model trained on 2018-2022 as a control that cannot remember anyth
 git clone https://github.com/KvnFltr/no-peeking && cd no-peeking
 pip install -e ".[llm]"                                      # ".[train]" for post-training
 
-# test any model for look-ahead bias (GPU recommended; add --dtype 4bit for 7B+ on a 16 GB card)
-nopeeking probe Qwen/Qwen2.5-1.5B-Instruct --config configs/v1.yaml --limit 2000
+# test any model for look-ahead bias, on the leaderboard's sample (1,000 filings per split, 512-token prompts).
+# GPU recommended; 7-8B models fit two 16 GB GPUs in float16, or one with --dtype 4bit (not comparable)
+nopeeking probe Qwen/Qwen2.5-1.5B-Instruct --config configs/v1.yaml --limit 1000 --max-input-tokens 512
 nopeeking report --config configs/v1.yaml                    # leaderboard, figure, LaTeX macros, this README
 ```
 

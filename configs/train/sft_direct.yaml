@@ -1,9 +1,11 @@
-# SFT (direct_label). One epoch, effective batch 16 (step budgets are equalised after the pilot; see PREREGISTRATION.md).
+# SFT on direct labels. All three SFT arms train on the same filings (hindsight and control rationale both kept),
+# one epoch at an effective batch of 16, so they differ only in the target (see PREREGISTRATION.md).
 dataset_config: configs/v1.yaml
 base_model: Qwen/Qwen2.5-0.5B-Instruct
 data: direct_label
 max_chars: 6000          # upper bound; the excerpt is cut further to fit max_prompt_tokens
 max_prompt_tokens: 1024
+same_filings_as: [hindsight, control]
 output_dir: outputs/sft_direct-qwen0.5b
 max_length: 1536
 lora: {r: 16, alpha: 32, dropout: 0.05}

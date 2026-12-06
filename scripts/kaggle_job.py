@@ -90,9 +90,13 @@ RUNNER = """import glob, os, shutil, subprocess, time
 def sh(cmd):
     print('$', cmd, flush=True)
     subprocess.run(cmd, shell=True, check=True, executable='/bin/bash')
-sh('git clone -q {repo} repo && cd repo && git checkout -q {sha}')
-os.chdir('repo')
+# the checkout lives outside /kaggle/working, which Kaggle saves as the job output
+sh('git clone -q {repo} /tmp/repo && cd /tmp/repo && git checkout -q {sha}')
+os.chdir('/tmp/repo')
 sh('pip -q install -e ".[train]" bitsandbytes')
+# the image's torchao is older than PEFT accepts, and PEFT then refuses to build LoRA layers; it is not used
+sh('pip -q uninstall -y torchao || true')
+sh("pip list 2>/dev/null | grep -iE '^(torch|transformers|trl|peft|accelerate|datasets) '")
 src = os.path.dirname(glob.glob('/kaggle/input/**/nopeek8k.parquet', recursive=True)[0])
 data = 'data/processed/{name}'
 os.makedirs(data + '/rationales', exist_ok=True)

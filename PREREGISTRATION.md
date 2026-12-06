@@ -81,3 +81,16 @@ selection.
   answer format from 55% of student prompts (63% of teacher prompts) and truncated most SFT targets. The filing
   excerpt is now shortened until the whole prompt fits 1,024 tokens, identically for teacher, student and
   evaluation (the student is trained and scored on exactly the excerpt its rationale was written from).
+* 2026-12-06, teacher rationales: Qwen2.5-7B-Instruct (float16, 2x T4) wrote rationales for a seeded sample of
+  2,000 train filings. Kept after the filters: 1,719 hindsight, 1,466 control, 1,682 flipped. Most control rejects
+  (392) are format failures where the stated direction and probability disagree (e.g. "Up" with 0.4).
+* 2026-12-06, before any student was trained (the first direct-label SFT attempt stopped before its first step on a
+  library error): the three SFT arms (hindsight, control, direct labels) train on the same 1,320 filings, those
+  whose hindsight and control rationales were both kept, for one epoch at an effective batch of 16 (83 steps), so
+  they differ only in the training target. Direct-label SFT therefore uses these filings, not all 7,948 train
+  filings. All three arms get 3 seeds. RQ3 budget: 90 optimizer steps of 16 training sequences for DPO (16 pairs)
+  and for every GRPO variant (4 prompts x 4 completions), all from the seed-0 hindsight-SFT adapter; no pilot was
+  run, the budget was set from the free GPU quota. Kaggle stack: transformers 5.20.2, TRL 1.19.0, PEFT 0.21.2.
+* 2026-12-06, Phi-3.5-mini: the float16 run produced numerically broken scores (P(Yes) / (P(Yes) + P(No)) about
+  1e-9 for every filing, with 6% of the next-token probability on the answer tokens against 96-100% for every other
+  model). It is discarded and Phi-3.5 is rescored in float32, split over both GPUs.

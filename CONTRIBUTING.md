@@ -6,7 +6,7 @@ Thanks for helping make LLM forecasting results more trustworthy.
 
 ```bash
 pip install -e ".[llm]"
-nopeeking probe <hf-model-id> --config configs/v1.yaml --limit 2000   # add --dtype 4bit for 7B+ on a 16 GB GPU
+nopeeking probe <hf-model-id> --config configs/v1.yaml --limit 1000 --max-input-tokens 512   # the leaderboard's sample
 nopeeking report --config configs/v1.yaml
 ```
 

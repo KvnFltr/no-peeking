@@ -145,3 +145,12 @@ def load_kept(cfg, variant: str) -> pd.DataFrame:
     path = Path(cfg.dataset_dir) / "rationales" / f"{variant}.parquet"
     df = pd.read_parquet(path)
     return df[df["kept"]]
+
+
+def kept_ids(cfg, variants: list[str]) -> set[str]:
+    """Filings whose rationale passed the filters for every variant listed."""
+    ids: set[str] | None = None
+    for v in variants:
+        s = set(load_kept(cfg, v)["id"])
+        ids = s if ids is None else ids & s
+    return ids or set()

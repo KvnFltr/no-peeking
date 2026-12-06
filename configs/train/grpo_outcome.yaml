@@ -9,4 +9,6 @@ rewards: {outcome: 1.0}
 max_prompts: 1000
 grpo: {num_generations: 4, max_completion_length: 256, max_prompt_length: 1200, temperature: 0.9, beta: 0.04}
 lora: {r: 16, alpha: 32, dropout: 0.05}
-train: {learning_rate: 1.0e-5, batch_size: 4, grad_accum: 4, epochs: 1, seed: 0}
+train: {learning_rate: 1.0e-5, batch_size: 4, grad_accum: 4, max_steps: 90, seed: 0}
+# RQ3 budget, identical for DPO and every GRPO variant: 90 optimizer steps of 16 training sequences
+# (DPO: 16 pairs; GRPO: 4 prompts x 4 completions), fixed before any student was trained.

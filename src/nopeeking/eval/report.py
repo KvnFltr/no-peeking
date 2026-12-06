@@ -309,6 +309,25 @@ def summary_macros(
     return out
 
 
+def rationale_macros(cfg: DataConfig) -> dict[str, str]:
+    """Teacher-rationale counts (generated, kept, rejected by reason) and the SFT arms' shared filings."""
+    d = Path(cfg.dataset_dir) / "rationales"
+    out: dict[str, str] = {}
+    for f in sorted(d.glob("*_summary.json")) if d.is_dir() else []:
+        s = json.loads(f.read_text(encoding="utf-8"))
+        v = s["variant"]
+        out[f"Rationale {v} n"] = f"{s['n']:,}"
+        out[f"Rationale {v} kept"] = f"{s['kept']:,}"
+        for reason, n in s.get("reject_reasons", {}).items():
+            if reason:
+                out[f"Rationale {v} reject {reason}"] = f"{n:,}"
+    if (d / "hindsight.parquet").exists() and (d / "control.parquet").exists():
+        from nopeeking.train.rationales import kept_ids
+
+        out["SFT Shared Filings"] = f"{len(kept_ids(cfg, ['hindsight', 'control'])):,}"
+    return out
+
+
 def scaling_figure(cfg: DataConfig, path: Path) -> Path | None:
     """DiD against parameter count (log scale), one colour per family, with the TF-IDF control as a band."""
     sc = _scaling(cfg)
@@ -476,7 +495,7 @@ def build_report(cfg: DataConfig, readme: Path | None = None) -> list[Path]:
         trained,
         stats,
         flog,
-        summary_macros(baselines, probes, scaling, comparisons),
+        summary_macros(baselines, probes, scaling, comparisons) | rationale_macros(cfg),
         comparisons,
     )
     for fig in (

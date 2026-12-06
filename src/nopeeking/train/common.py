@@ -38,13 +38,14 @@ def filter_kwargs(config_cls: type, kwargs: dict[str, Any]) -> dict[str, Any]:
 
 
 def precision_kwargs() -> dict[str, bool]:
+    """Always explicit: recent TRL configs turn bf16 on unless told otherwise, which fails on CPU and T4."""
     import torch
 
     from nopeeking.eval.llm import native_bf16
 
     if not torch.cuda.is_available():
-        return {}
-    return {"bf16": True} if native_bf16() else {"fp16": True}
+        return {"bf16": False, "fp16": False}
+    return {"bf16": True, "fp16": False} if native_bf16() else {"bf16": False, "fp16": True}
 
 
 def lora_config(run: dict):
@@ -60,6 +61,14 @@ def lora_config(run: dict):
     )
 
 
+def warmup_kwargs(ratio: float) -> dict[str, float]:
+    """Warm-up as a fraction of the steps: ``warmup_ratio`` in transformers 4, a float ``warmup_steps`` in 5."""
+    from transformers import TrainingArguments
+
+    names = {f.name for f in dataclasses.fields(TrainingArguments)}
+    return {"warmup_ratio": ratio} if "warmup_ratio" in names else {"warmup_steps": ratio}
+
+
 def trainer_args(run: dict) -> dict[str, Any]:
     t = run.get("train", {})
     return {
@@ -70,7 +79,7 @@ def trainer_args(run: dict) -> dict[str, Any]:
         "num_train_epochs": t.get("epochs", 1),
         "max_steps": t.get("max_steps", -1),
         "lr_scheduler_type": "cosine",
-        "warmup_ratio": 0.05,
+        **warmup_kwargs(0.05),
         "logging_steps": 5,
         "save_strategy": "no",
         "report_to": "none",
