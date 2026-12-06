@@ -433,3 +433,31 @@ def test_hparams_table_reads_every_post_training_config():
     rows = lines[lines.index(r"\midrule") + 1 : lines.index(r"\bottomrule")]
     assert len(rows) == len(POSTTRAIN_TEX)
     assert r"4 $\times$ 4" in body and "16 pairs" in body and "1e-4" in body
+
+
+def test_evaluation_merges_the_adapter_a_run_was_trained_from(tmp_path, monkeypatch):
+    """DPO and GRPO train an adapter on top of the merged SFT adapter: both evaluation paths must load it too."""
+    import sys
+    import types
+
+    import nopeeking.eval.llm as llm
+    from nopeeking.train.evaluate import _generate, _score_direct
+
+    seen = []
+
+    class _Stop(Exception):
+        pass
+
+    def fake_load_model(model_id, device=None, dtype="auto", adapter=None, init_adapter=None):
+        seen.append((adapter, init_adapter))
+        raise _Stop
+
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))  # not needed before the model loads
+    monkeypatch.setattr(llm, "load_model", fake_load_model)
+    cfg = _make(tmp_path)
+    df = pd.read_parquet(cfg.dataset_path).head(2)
+    run = {"base_model": "base", "output_dir": "outputs/grpo", "init_adapter": "outputs/sft"}
+    for fn in (_generate, _score_direct):
+        with pytest.raises(_Stop):
+            fn(run, cfg, df, batch_size=2)
+    assert seen == [("outputs/grpo", "outputs/sft")] * 2

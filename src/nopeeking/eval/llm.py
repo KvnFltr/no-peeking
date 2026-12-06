@@ -52,7 +52,16 @@ def fit_chars(
     return chars
 
 
-def load_model(model_id: str, device: str | None = None, dtype: str = "auto", adapter: str | None = None):
+def load_model(
+    model_id: str,
+    device: str | None = None,
+    dtype: str = "auto",
+    adapter: str | None = None,
+    init_adapter: str | None = None,
+):
+    """Tokenizer and model, with an optional LoRA ``adapter``. ``init_adapter`` is merged into the base weights
+    first: an adapter trained on top of another one (DPO and GRPO start from the hindsight-SFT adapter, see
+    ``train.common.load_policy``) only means something on the weights it was trained on."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -82,6 +91,10 @@ def load_model(model_id: str, device: str | None = None, dtype: str = "auto", ad
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     model = AutoModelForCausalLM.from_pretrained(model_id, **kwargs)
+    if init_adapter:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, init_adapter).merge_and_unload()
     if adapter:
         from peft import PeftModel
 
@@ -100,11 +113,12 @@ class YesNoScorer:
         dtype: str = "auto",
         max_input_tokens: int = 768,
         adapter: str | None = None,
+        init_adapter: str | None = None,
     ) -> None:
         import torch
 
         self.torch = torch
-        self.tok, self.model, self.device = load_model(model_id, device, dtype, adapter)
+        self.tok, self.model, self.device = load_model(model_id, device, dtype, adapter, init_adapter)
         self.max_input_tokens = max_input_tokens
         self.yes_ids = self._first_ids(YES_WORDS)
         self.no_ids = self._first_ids(NO_WORDS)

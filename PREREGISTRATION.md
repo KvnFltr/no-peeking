@@ -105,3 +105,9 @@ selection.
   |p - 0.5| of the teacher rationales on the shared training filings and of each student on the post-cutoff test
   (`confidence_macros` and `rationale_macros` in `src/nopeeking/eval/report.py`), to see whether hindsight
   rationales and their students state more extreme probabilities. It is reported as exploratory.
+* 2026-12-06, **evaluation bug, found before any RQ3 result was reported**: DPO and GRPO train a new adapter on top of
+  the merged seed-0 hindsight-SFT adapter, but `eval-adapter` loaded the base model plus that adapter only, without
+  the SFT weights. The first RQ3 evaluation therefore scored the wrong model (its outputs reverted to the base
+  model's Markdown answer style, 37-62% unparseable, against 0% for the SFT start and 98% well-formatted samples
+  in the GRPO training logs). Evaluation now merges `init_adapter` first (`load_model(..., init_adapter=...)`, with a
+  regression test). The training runs are unchanged; only their evaluation is re-run, with the same settings.

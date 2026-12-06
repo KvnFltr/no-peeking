@@ -28,7 +28,10 @@ def _score_direct(run: dict, cfg, df: pd.DataFrame, batch_size: int) -> pd.DataF
     from nopeeking.prompts import direct_messages
 
     scorer = YesNoScorer(
-        run["base_model"], adapter=run["output_dir"], max_input_tokens=run.get("max_prompt_tokens", 1024)
+        run["base_model"],
+        adapter=run["output_dir"],
+        init_adapter=run.get("init_adapter"),
+        max_input_tokens=run.get("max_prompt_tokens", 1024),
     )
     h = cfg.horizon
     ids = [
@@ -48,7 +51,10 @@ def _generate(run: dict, cfg, df: pd.DataFrame, batch_size: int) -> pd.DataFrame
     from nopeeking.prompts import parse_answer, reasoning_messages
     from nopeeking.train.rewards import fact_precision, leak_flags
 
-    tok, model, _ = load_model(run["base_model"], adapter=run["output_dir"])
+    # an adapter trained from another one (DPO, GRPO) is evaluated on the weights it was trained on
+    tok, model, _ = load_model(
+        run["base_model"], adapter=run["output_dir"], init_adapter=run.get("init_adapter")
+    )
     tok.padding_side = "left"
     h = cfg.horizon
     rows_out = []
