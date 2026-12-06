@@ -1,0 +1,27 @@
+{
+  "cpu": {
+    "runs": 9,
+    "jobs": 95,
+    "runner_hours": 144.39694444444444,
+    "runner": "GitHub-hosted ubuntu-latest, 4 vCPU"
+  },
+  "gpu": {
+    "jobs": {
+      "phi-sftdirect": 0.4044057947197222,
+      "phi32": 1.6145263043394444,
+      "posttrain-sft": 4.496340124922222,
+      "probe-gpu-a": 1.1877706559605556,
+      "probe-gpu-b": 0.6828324786363889,
+      "rationales": 5.1390306143524995
+    },
+    "wall_hours": 13.524905972930833,
+    "machine": "Kaggle, 2x NVIDIA T4 (16 GB)"
+  },
+  "kaggle_cpu": {
+    "jobs": {
+      "phi-diag": 0.106937026475
+    },
+    "wall_hours": 0.106937026475,
+    "machine": "Kaggle CPU session"
+  }
+}

@@ -131,6 +131,13 @@ def evaluate_adapter(
     except Exception as err:  # e.g. Yahoo blocking a cloud IP: rerun with cached=True where prices load
         log.warning("prices unavailable, long-short portfolio skipped: %r", err)
         market = None
+    card = (
+        Path(run["output_dir"]) / "run_config.json"
+    )  # written by training: size of the data, wall-clock time
+    if card.exists():
+        c = json.loads(card.read_text(encoding="utf-8"))
+        n_train = c.get("n_examples", c.get("n_pairs", c.get("n_prompts")))
+        extra |= {"n_train": n_train, "train_runtime_s": c.get("train_metrics", {}).get("train_runtime")}
     result = {
         "run": name,
         "config": run["_path"],

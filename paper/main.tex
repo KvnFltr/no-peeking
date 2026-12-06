@@ -8,6 +8,7 @@
 \usepackage{hyperref}
 \usepackage{url}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{amsfonts,amsmath,amssymb}
 \usepackage{nicefrac}
 \usepackage{microtype}
@@ -35,26 +36,31 @@
 Large language models (LLMs) are increasingly used to read corporate disclosures and forecast how markets will
 react, but their apparent skill is hard to trust: their pre-training corpora contain the very outcomes they are
 asked to predict. We introduce \dataset{}, a benchmark of SEC Form 8-K filings paired with the market-adjusted
-stock reaction that followed, built entirely from public data by an open pipeline that appends new filings every
-month. Its headline test split only contains filings published after the release of every model we evaluate, so it
-cannot have been memorized. We use it for two studies. First, a \emph{look-ahead probe} that crosses the period
-(before vs.\ after the training cutoff) with the text (original vs.\ anonymized) and estimates memorization as a
-difference-in-differences, with a non-memorizing text classifier as a control. Second, a controlled study of
-post-training small models (0.5B--1.5B parameters, trainable on free GPUs) to reason about filings:
-\emph{hindsight distillation}, in which a teacher sees the realized outcome and writes the reasoning an analyst
-could have written beforehand, compared with outcome-blind rationales, preference optimization, and GRPO with a
-proper-scoring (Brier) reward and a grounding reward that checks cited facts against the filing. We evaluate
-discrimination, calibration, faithfulness and a cost-aware long-short portfolio, with bootstrap confidence intervals
-and comparisons pre-registered before any model was scored on the test set. On the first release
-(\NFilings{} filings), the best of \ProbeNModels{} open models (0.5B--4B parameters) reaches an AUC of
-\BestLLMTestPostAuc{} on post-cutoff filings, against \TfidfLrTestPostAuc{} for a TF-IDF classifier. No model shows a
-significant memorization effect, alone or pooled (mean difference-in-differences \ScalingMeanDid{}, 95\% CI
-[\ScalingMeanDidLo{}, \ScalingMeanDidHi{}]), and the effect does not grow significantly with size across models
+stock reaction that followed, built entirely from public data by an open pipeline that extends it as new filings
+complete their reaction window. Its headline test split only contains filings published after the release of every
+model we evaluate, so their outcomes cannot have been memorized. We use it for two studies. First, a
+\emph{look-ahead probe} that crosses the period (before vs.\ after the training cutoff) with the text (original vs.\
+anonymized) and estimates memorization as a difference-in-differences (DiD), with a non-memorizing text classifier as
+a control. Second, a controlled study of post-training a 0.5B-parameter student on free GPUs to reason about
+filings: \emph{hindsight distillation}, in which a teacher sees the realized outcome and writes the reasoning an
+analyst could have written beforehand, compared on identical filings with outcome-blind rationales and direct labels,
+followed by preference optimization and GRPO with a Brier-score reward and a grounding reward that checks cited
+figures against the filing. We evaluate discrimination, calibration, faithfulness and a cost-aware long-short
+portfolio, with bootstrap confidence intervals and comparisons pre-registered before any model was scored on the test
+set. On the first release (\NFilings{} filings), the best of \ProbeNModels{} open models (0.5B--8B parameters)
+reaches an AUC of \BestLLMTestPostAuc{} on post-cutoff filings, below the \TfidfLrTestPostAuc{} of a TF-IDF
+classifier. No model shows a significant memorization effect, alone or pooled (mean DiD \ScalingMeanDid{}, 95\% CI
+[\ScalingMeanDidLo{}, \ScalingMeanDidHi{}]), and the effect does not grow significantly with size
 (\ScalingSlopePerDecade{} [\ScalingSlopePerDecadeLo{}, \ScalingSlopePerDecadeHi{}] per tenfold increase in
-parameters), although it does within the Qwen2.5 family. Code, data-building scripts, derived labels and a
-leaderboard are released.
+parameters). Hindsight hurts: on the same filings, students distilled from hindsight rationales rank post-cutoff
+filings worse than students distilled from outcome-blind rationales ($\Delta$AUC \CmpHindsightVsControlAucDiff{}
+[\CmpHindsightVsControlAucDiffLo{}, \CmpHindsightVsControlAucDiffHi{}]) and are worse calibrated ($\Delta$ECE
+\CmpHindsightVsControlEceDiff{} [\CmpHindsightVsControlEceDiffLo{}, \CmpHindsightVsControlEceDiffHi{}]); like
+the teacher that knew the answer, they state more extreme probabilities.
+% TODO(post-training): one sentence on DPO/GRPO once the posttrain-rl runs are evaluated.
+Code, data-building scripts, derived labels, rationales and a leaderboard are released.
 % Claims above that depend on the current results (re-check whenever models are added): the best LLM is below
-% TF-IDF; no DiD interval excludes 0 (\NLLMDidAboveZero); the mean and slope intervals include 0; Qwen2.5 rises.
+% TF-IDF; no DiD interval excludes 0 (\NLLMDidAboveZero); the mean and slope intervals include 0.
 \end{abstract}
 
 \section{Introduction}
@@ -62,17 +68,17 @@ leaderboard are released.
 A growing literature asks whether LLMs can forecast asset prices from text \citep{lopezlira2023chatgpt,
 kim2024financial}. The answer is clouded by \emph{look-ahead bias}: a model pre-trained on news written after the
 events in a backtest may ``predict'' outcomes it has read about
-\citep{glasserman2023lookahead,sarkar2025lookahead}. \citet{lopezlira2025memorization} show that LLMs reproduce exact
+\citep{glasserman2023lookahead,sarkar2024lookahead}. \citet{lopezlira2025memorization} show that LLMs reproduce exact
 pre-cutoff economic and financial values, that instructions to respect a cutoff do not prevent recall, and that
 masking names and dates fails because models reconstruct entities from little context. Proposed remedies include
 point-in-time models trained on time-sliced corpora \citep{he2025chronologically}, statistical tests that exploit
-unpredictable events \citep{sarkar2025lookahead,gao2025detecting}, and agentic trading benchmarks that measure alpha
+unpredictable events \citep{sarkar2024lookahead,gao2025detecting}, and agentic trading benchmarks that measure alpha
 decay \citep{benhenda2026lookahead}.
 
 Two gaps remain. (i) There is no public, regularly refreshed benchmark of \emph{text-to-market-reaction} pairs whose
 test set is, by construction, posterior to the models being evaluated, together with a simple probe that anyone can
 run on any open model. (ii) Work that post-trains LLMs for financial reasoning with reinforcement learning
-\citep{liu2025finr1,xiao2025tradingr1} uses 7B+ models and large clusters, and rarely asks the question that matters
+\citep{liu2025finr1,xiao2025tradingr1} uses 4B--7B models, and rarely asks the question that matters
 for hindsight-based supervision: when a teacher writes rationales \emph{knowing} the outcome, as in STaR's
 rationalization step \citep{zelikman2022star}, does the student learn transferable reasoning, or confident stories
 that do not survive out of sample?
@@ -81,43 +87,52 @@ that do not survive out of sample?
 \begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=2pt]
   \item \textbf{\dataset{}}, a benchmark of 8-K filings (with their Exhibit 99.1 press releases) from S\&P 500 and
   S\&P 400 firms since 2018, labelled with 1- and 3-day returns in excess of SPY, with time-based splits, an embargo
-  and a post-cutoff test split that grows monthly. Every filter is logged with counts; raw prices are never
-  redistributed (\S\ref{sec:data}).
+  and a post-cutoff test split that the pipeline extends as new filings complete their reaction window. Every filter
+  is logged with counts; raw prices are never redistributed (\S\ref{sec:data}).
   \item \textbf{A look-ahead probe} (\texttt{nopeeking probe <model>}) that estimates memorization as a
   difference-in-differences over period $\times$ anonymization, with bootstrap intervals and a text-classifier
   control that cannot remember the test period (\S\ref{sec:probe}).
-  \item \textbf{A controlled post-training study} on 0.5B--1.5B students: hindsight vs.\ outcome-blind rationale
-  distillation, DPO on correct-vs-wrong rationales, and GRPO with Brier, grounding and format rewards, all under the
-  same budget and evaluated for calibration and faithfulness, not only accuracy (\S\ref{sec:posttrain}).
+  \item \textbf{A controlled post-training study} of a 0.5B student: hindsight vs.\ outcome-blind rationale
+  distillation and direct labels on identical filings with three seeds each, DPO on rationales for the realized vs.\
+  the opposite outcome, and GRPO with Brier, grounding and format rewards under a common budget, evaluated for
+  calibration and faithfulness, not only discrimination (\S\ref{sec:posttrain}).
   \item \textbf{Findings on v1.} Filing text predicts the 3-day reaction only weakly (TF-IDF AUC
-  \TfidfLrTestPostAuc{} after the cutoff); zero-shot open models up to 4B parameters do not beat it, and none shows
-  detectable recall of pre-cutoff outcomes. A joint bootstrap over models bounds the pooled effect and its growth with
-  size, and a leave-one-model-out check shows how a size trend seen on a few models can rest on a single one
-  (\S\ref{sec:results}).
+  \TfidfLrTestPostAuc{} after the cutoff); zero-shot open models from 0.5B to 8B parameters do not beat it, and none
+  shows detectable recall of pre-cutoff outcomes. A joint bootstrap over models bounds the pooled effect and its
+  growth with size, and splits that growth into a pre-cutoff term, where recall would appear, and a post-cutoff term
+  (\S\ref{sec:results}). Distilling rationales written with hindsight makes a student worse than distilling
+  outcome-blind ones, in ranking and in calibration, and an exploratory analysis traces this to the more extreme
+  probabilities that the teacher states when it knows the answer (\S\ref{sec:results-post}).
+  % TODO(post-training): add the DPO/GRPO finding to this item.
 \end{enumerate}
 
 \section{Related work}
 \label{sec:related}
 
 \paragraph{Look-ahead bias and memorization.}
-\citet{glasserman2023lookahead} compare GPT-3.5 sentiment strategies on original and anonymized headlines and find a
-``distraction'' effect alongside look-ahead bias. \citet{sarkar2025lookahead} test for leakage with events that
-should be unpredictable from a given information set; \citet{gao2025detecting} propose a further statistical test for
+\citet{glasserman2023lookahead} compare GPT-3.5 sentiment strategies on original and anonymized headlines; anonymized
+headlines do better in sample, a ``distraction'' effect of general firm knowledge that outweighs any look-ahead bias.
+\citet{sarkar2024lookahead} test for leakage with events that should be unpredictable from a given information set; \citet{gao2025detecting} propose a further statistical test for
 LLM forecasts; \citet{lopezlira2025memorization} document verbatim recall of pre-cutoff macroeconomic and market
 values; \citet{he2025chronologically} train chronologically consistent models; and Look-Ahead-Bench
-\citep{benhenda2026lookahead} measures alpha decay of LLM trading agents on a handful of large stocks. We complement
+\citep{benhenda2026lookahead} measures the alpha decay of LLM trading agents across market regimes. We complement
 these with a filing-level, multi-thousand-firm benchmark whose test split is posterior to model release, and with an
 anonymization difference-in-differences that separates recall from the information removed by masking.
 
 \paragraph{Text and stock returns.}
 Media tone predicts returns \citep{tetlock2007giving}; finance-specific dictionaries \citep{loughran2011liability} and
 models such as FinBERT \citep{araci2019finbert} improved text measures; \citet{lee2014importance} predicted the
-reaction to 8-K events from their text. Event-study conventions follow \citet{mackinlay1997event}.
+reaction to 8-K events from their text. Event-study conventions follow \citet{mackinlay1997event}. Financial LLM
+benchmarks such as FinBen \citep{xie2024finben} cover many tasks, including stock-movement prediction, on fixed
+historical data; \dataset{} instead fixes the relation between the test period and the models' release dates.
 
 \paragraph{Contamination-free evaluation.}
-Dynamic benchmarks avoid contamination by asking about information that did not exist at training time
-\citep{white2024livebench,karger2025forecastbench}; \citet{golchin2024time} trace contamination of static test sets.
-\dataset{} applies the same principle to financial disclosures, with a monthly refresh.
+Dynamic benchmarks limit contamination by asking about information that did not exist at training time
+\citep{white2025livebench,karger2025forecastbench}; \citet{golchin2024time} trace contamination of static test sets.
+Membership-inference and contamination tests ask whether a given text or benchmark was in the training data
+\citep{shi2024detecting,oren2024proving}. Our probe asks a different question: whether knowledge of what happened
+\emph{after} a filing, which the filing itself never contains, improves the forecast. \dataset{} applies the
+dynamic-benchmark principle to financial disclosures: its post-cutoff split can be extended every month.
 
 \paragraph{Post-training for reasoning.}
 STaR \citep{zelikman2022star} generates rationales conditioned on the answer (``rationalization''); DPO
@@ -156,10 +171,11 @@ Winsorization (1\%/99\%) and tercile cut-offs are estimated on the training spli
 \paragraph{Splits.}
 Training: 2018--2022. Pre-cutoff test: 2023, used \emph{only} to measure memorization. Validation: 2024, used for all
 tuning. An embargo removes January--June 2025. Post-cutoff test: from 1 July 2025, i.e.\ after the release of every
-model studied here; it grows each month as new filings complete their 3-day window.
+model studied here; re-running the pipeline extends it as new filings complete their 3-day window (the repository
+includes a scheduled monthly job).
 
 \paragraph{The released version.}
-The frozen snapshot used in this paper (v1) samples filings per split from the 899-firm universe
+The frozen snapshot used in this paper (v1) samples filings per split from the \NUniverse{}-firm universe
 (Table~\ref{tab:data}); the pipeline also builds the full universe. Table~\ref{tab:filterlog} in the appendix gives
 the count after every filter.
 
@@ -241,10 +257,9 @@ April 2025, thinking mode disabled), SmolLM2 \citep{benallal2025smollm2} (1.7B; 
 \citep{olmo2024olmo2} (7B; November 2024) and Phi-3.5-mini \citep{abdin2024phi3} (3.8B; August 2024). Each is probed
 on the same seeded sample of 1{,}000 filings per split with a 512-token prompt budget. The Qwen and SmolLM2 models up
 to 4B run on 4-vCPU machines in float32 (bfloat16 for 4B); the others run on two 16\,GB T4 GPUs, the 7B--8B models in
-float16 split over both GPUs, so that no model is quantized, and Phi-3.5-mini in float32 because it overflows in
-float16 (T4 GPUs have no bfloat16). Non-LLM baselines: majority class (train base
-rate), event-type prior and TF-IDF with logistic regression (regularization chosen on validation AUC), evaluated on
-the full test splits.
+float16 split over both GPUs and Phi-3.5-mini in float32, so that no model is quantized. Non-LLM baselines: majority
+class (train base rate), event-type prior and TF-IDF with logistic regression (regularization chosen on validation
+AUC), evaluated on the full test splits.
 
 \paragraph{Metrics.}
 AUC is the primary metric (base rates move across periods); we also report accuracy, balanced accuracy, the Brier
@@ -293,6 +308,11 @@ The zero-shot language models do not do better. The best of the \ProbeNModels{},
 Their probabilities are also poorly calibrated: several answer \texttt{No} (or \texttt{Yes}) for nearly every
 filing, which leaves the ranking, and hence the AUC, informative while the Brier score degrades, e.g.\ to
 \QwenQwenTwoFiveThreeBInstructZeroShotTestPostBrier{} for Qwen2.5-3B against \TfidfLrTestPostBrier{} for TF-IDF.
+One model hardly answers at all: \AnswerMassMinModel{} puts on average \AnswerMassMin{} of its next-token probability on
+the two answers, against at least \AnswerMassSecondMin{} for every other model. A greedy generation shows why: it
+mostly declines to forecast (``I cannot predict future stock performance\ldots''). Its score, the relative
+probability of two answers it rarely gives, is kept in every analysis, as no exclusion rule was pre-registered, but
+carries little information. % CHECK: only Phi-3.5 has a low answer mass
 
 \subsection{Look-ahead probe}
 \begin{figure}[t]
@@ -326,50 +346,119 @@ For the language models, no individual DiD interval lies above zero (count: \NLL
 and the mean over models is \ScalingMeanDid{} [\ScalingMeanDidLo{}, \ScalingMeanDidHi{}]: at these sizes, there is no
 evidence that the models score 2023 filings better because they remember what followed them.
 
-Does the DiD grow with size, as memorization does \citep{carlini2023quantifying}? Within Qwen2.5 it rises
-monotonically from the 0.5B to the 3B model, but not within Qwen3, where the 4B model falls back below zero
-(Figure~\ref{fig:scaling}). % CHECK
+Does the DiD grow with size, as memorization does \citep{carlini2023quantifying}? Within Qwen2.5 it rises from the
+0.5B to the 3B model and falls back at 7B; within Qwen3 it follows no order (Figure~\ref{fig:scaling}). % CHECK
 Across all \ScalingNModels{} models the joint bootstrap puts the slope at \ScalingSlopePerDecade{}
 [\ScalingSlopePerDecadeLo{}, \ScalingSlopePerDecadeHi{}] per tenfold increase in parameters (share of bootstrap slopes
-$\le 0$: \ScalingShareBootSlopeLeZero{}); % CHECK: interval includes 0
-neither the pre-cutoff masking term (\ScalingSlopeAnonEffectPre{} [\ScalingSlopeAnonEffectPreLo{},
-\ScalingSlopeAnonEffectPreHi{}]) nor the post-cutoff one (\ScalingSlopeAnonEffectPost{}
-[\ScalingSlopeAnonEffectPostLo{}, \ScalingSlopeAnonEffectPostHi{}]) has a slope distinguishable from zero.
+$\le 0$: \ScalingShareBootSlopeLeZero{}). % CHECK: interval includes 0
+The decomposition locates this weak, non-significant tilt. The slope of the pre-cutoff masking term, where recall
+would appear, is \ScalingSlopeAnonEffectPre{} [\ScalingSlopeAnonEffectPreLo{}, \ScalingSlopeAnonEffectPreHi{}];
+the post-cutoff term contributes \ScalingSlopeAnonEffectPost{} [\ScalingSlopeAnonEffectPostLo{},
+\ScalingSlopeAnonEffectPostHi{}], which enters the DiD with a minus sign. % CHECK: the tilt comes from the post term
+Larger models thus gain slightly more from masking on filings they cannot have seen, which fits a ``distraction''
+effect of stale firm knowledge \citep{glasserman2023lookahead} better than recall; the 7B--8B models, scored on GPU,
+show no larger pre-cutoff masking effect than the small ones (Table~\ref{tab:probe}). % CHECK
 
-This conclusion is fragile in an instructive way. Leaving out one model at a time, the slope interval excludes zero
-in \ScalingLooNExcludingZero{} of \ScalingLooN{} cases (the full list is in the repository's results summary).
-% CHECK: the exclusion that matters is Qwen3-4B
-With the first six models we probed, before Qwen3-4B, the interval excluded zero, and the trend came mostly from
-larger models scoring \emph{anonymized} post-cutoff filings better than original ones, which would fit a
-``distraction'' effect of stale firm knowledge \citep{glasserman2023lookahead}. One more model removed it. Size trends
-in memorization probes estimated from a handful of small models should therefore be reported with this kind of
-check; ours remains an open question for the 7B--8B models scored on GPU, where recall would show up as a rising
-pre-cutoff term.
+Leaving out one model at a time, the slope interval excludes zero in \ScalingLooNExcludingZero{} of \ScalingLooN{}
+cases; the model whose removal moves the slope most is \ScalingLooTopModel{} (slope without it:
+\ScalingLooTopSlope{} [\ScalingLooTopSlopeLo{}, \ScalingLooTopSlopeHi{}]). The full list is in the repository's
+results summary. This analysis has already been fragile once: with the first six models we probed, the slope
+interval excluded zero, and adding a seventh (Qwen3-4B) removed that result; both states are recorded in the
+pre-registration changelog. Size trends in memorization probes estimated from a handful of small models should
+therefore be reported with a leave-one-out check and read as exploratory.
 
 \subsection{Post-training}
-\providecommand{\PostTrainNRuns}{0}
-\ifnum\PostTrainNRuns>0
+\label{sec:results-post}
+
 \begin{table}[t]
   \centering
-  \caption{Post-trained students on the post-cutoff test: discrimination, calibration and faithfulness.}
+  \caption{Post-trained 0.5B students on the post-cutoff test (\NTestPost{} filings): mean over seeds, with the
+  [min, max] across seeds. Parse fail.: share of generations without a parseable answer; Fact prec.: share of the
+  numbers cited in the reasoning that appear in the filing; Leak: share of generations that mention the outcome;
+  Train min: mean training time on one T4, in minutes.}
   \label{tab:posttrain}
   \small
   \inputtable{posttrain}
 \end{table}
-\else
-The post-training runs of \S\ref{sec:posttrain} need a GPU and are not part of this version. Their configurations,
-rewards, filters and evaluation code are released, and their results will be added in a revision under the same
-pre-registered protocol and budget rule.
-\fi
+
+\begin{table}[t]
+  \centering
+  \caption{Pre-registered paired comparisons on the post-cutoff test: A $-$ B with 95\% paired bootstrap intervals
+  over filings; a method trained with several seeds enters as its seed average. Comparisons with the untrained
+  student use the filings of its zero-shot probe. Higher AUC, lower Brier score and lower ECE are better.}
+  \label{tab:compare}
+  \small
+  \inputtable{compare}
+\end{table}
+
+\paragraph{Teacher rationales.}
+Of \RationaleHindsightN{} hindsight rationales, \RationaleHindsightKept{} passed the filters, against
+\RationaleControlKept{} of \RationaleControlN{} outcome-blind ones and \RationaleFlippedKept{} of \RationaleFlippedN{}
+written for the opposite outcome (the rejected side of DPO pairs). Most rejections are format failures (no parseable
+answer, or a direction that contradicts the stated probability: \RationaleControlRejectFormat{} control and
+\RationaleHindsightRejectFormat{} hindsight rationales) or a fact precision below 0.8; a rationale can fail several
+checks. The SFT arms train on the \SFTSharedFilings{} filings whose hindsight and control rationales both passed.
+
+\paragraph{Hindsight vs.\ outcome-blind supervision (RQ2).}
+The pre-registered hypothesis was that hindsight teaches overconfident stories: a worse Brier score and ECE than
+outcome-blind rationales at a similar AUC. The calibration half holds, and the AUC is lower too
+(Tables~\ref{tab:posttrain} and~\ref{tab:compare}). On identical filings and steps, students distilled from hindsight
+rationales rank post-cutoff filings less well than students distilled from outcome-blind rationales ($\Delta$AUC \CmpHindsightVsControlAucDiff{}
+[\CmpHindsightVsControlAucDiffLo{}, \CmpHindsightVsControlAucDiffHi{}]) and are worse calibrated ($\Delta$Brier
+\CmpHindsightVsControlBrierDiff{} [\CmpHindsightVsControlBrierDiffLo{}, \CmpHindsightVsControlBrierDiffHi{}],
+$\Delta$ECE \CmpHindsightVsControlEceDiff{} [\CmpHindsightVsControlEceDiffLo{}, \CmpHindsightVsControlEceDiffHi{}]);
+every hindsight seed has a lower AUC than every control seed (\PostSftHindsightAucSeedMin{}--\PostSftHindsightAucSeedMax{}
+against \PostSftControlAucSeedMin{}--\PostSftControlAucSeedMax{}). % CHECK: intervals exclude 0; seed ranges disjoint
+Neither kind of rationale beats direct labels in AUC ($\Delta$AUC \CmpHindsightVsDirectAucDiff{}
+[\CmpHindsightVsDirectAucDiffLo{}, \CmpHindsightVsDirectAucDiffHi{}] for hindsight, \CmpControlVsDirectAucDiff{}
+[\CmpControlVsDirectAucDiffLo{}, \CmpControlVsDirectAucDiffHi{}] for control), and both are worse calibrated than
+them ($\Delta$ECE \CmpHindsightVsDirectEceDiff{} and \CmpControlVsDirectEceDiff{}). Against the untrained student,
+scored on the \CmpHindsightVsZeroShotN{} filings of its zero-shot probe, fine-tuning leaves the AUC within noise
+(\CmpHindsightVsZeroShotAucDiff{} [\CmpHindsightVsZeroShotAucDiffLo{}, \CmpHindsightVsZeroShotAucDiffHi{}] with
+hindsight rationales, \CmpDirectVsZeroShotAucDiff{} [\CmpDirectVsZeroShotAucDiffLo{},
+\CmpDirectVsZeroShotAucDiffHi{}] with direct labels) and mainly repairs calibration ($\Delta$ECE
+\CmpHindsightVsZeroShotEceDiff{} and \CmpDirectVsZeroShotEceDiff{}), as the zero-shot student gives the same answer
+to nearly every filing. % CHECK: AUC intervals vs zero-shot and vs direct include 0
+
+\paragraph{Why hindsight hurts.}
+The hindsight and direct-label students see the same labels on the same filings, since every kept hindsight
+rationale concludes in the realized direction; what the hindsight student adds is the story and the probability
+stated at its end. An exploratory check, not pre-registered, points to the latter. On the shared training filings, hindsight rationales
+state probabilities further from one half than outcome-blind ones (mean $|p-0.5|$ of \RationaleHindsightConfidence{}
+against \RationaleControlConfidence{}), and the students carry the difference to post-cutoff filings
+(\PostSftHindsightConfidence{} against \PostSftControlConfidence{}, and \PostSftDirectConfidence{} with direct
+labels). % CHECK: hindsight > control > direct
+A teacher that knows the answer writes a story that leads to it with conviction; on a target as noisy as a 3-day
+excess return, that conviction is miscalibration, and the student imitates it. Faithfulness does not separate the
+two arms: both students cite figures found in the filing at the same rate (fact precision
+\PostSftHindsightFactPrecisionMean{} and \PostSftControlFactPrecisionMean{}) and rarely mention the outcome (leak rate
+\PostSftHindsightLeakRate{} and \PostSftControlLeakRate{}). Hindsight thus passes into the student through the
+confidence of the conclusion, which the teacher-side filters do not check, rather than through visible leakage.
+
+\paragraph{Preference optimization and GRPO (RQ3).}
+% TODO(post-training): DPO and GRPO results from the posttrain-rl job.
+The DPO and GRPO runs are being evaluated under the pre-registered budget; their results will be added here.
 
 \section{Limitations}
 \label{sec:limits}
-The universe is today's index membership, which induces survivorship bias in early years. Anonymization masks names,
-tickers and dates but not executives, products or distinctive numbers, so identity can survive masking; the DiD is a
-lower bound on recall when masking is incomplete. Daily close-to-close returns include intraday moves before the
-filing on day $t$ when a filing is accepted during market hours. Three-day market reactions are noisy, which bounds
-achievable accuracy and makes small effects hard to detect; we therefore report intervals rather than point
-estimates. We study one market, one horizon family and open models up to 8B parameters.
+\paragraph{Data.} The universe is today's index membership, which induces survivorship bias in early years. Daily
+close-to-close returns include intraday moves before the filing on day $t$ when a filing is accepted during market
+hours. Three-day market reactions are noisy, which bounds achievable accuracy; we therefore report intervals rather
+than point estimates. We study one market and one horizon family.
+
+\paragraph{Probe.} Anonymization masks names, tickers and dates but not executives, products or distinctive numbers, so
+identity can survive masking; the DiD is then a lower bound on recall. The probe also assumes that the pre-cutoff
+year is in every model's training data. Few models document their cutoff; where one does (Phi-3.5-mini: October 2023),
+the last months of the 2023 split are unseen, which biases that model's DiD towards zero. With 1{,}000 filings per
+split, a single model's 95\% DiD interval has a half-width of about \DidHalfwidthMean{} AUC on average, so smaller
+recall effects can go undetected for any one model; the mean over models is estimated more tightly. The models stop
+at 8B parameters, where memorization is weaker than in the largest models \citep{carlini2023quantifying}.
+
+\paragraph{Post-training.} One student (0.5B), one teacher (7B), one rationale per filing and a small, fixed training
+budget: the comparisons answer which supervision helps \emph{in this regime}, not at scale, and a larger student
+might use rationales differently. The teacher's filters keep a selected subset of training filings, the same for
+every SFT arm. The confidence analysis that explains the hindsight result is exploratory, and the leak filter is a
+pattern list, which can miss paraphrased references to the outcome.
 
 \section{Broader impact and ethics}
 All data are public. Filing texts come from EDGAR, accessed under the SEC fair-access policy with a declared contact;
@@ -380,6 +469,12 @@ trading strategy recommendation.
 \section*{Reproducibility}
 The repository contains the package, configurations, seeds, the pre-registration, a Kaggle notebook that reproduces
 the main tables on free GPUs, and the generator of every table, figure and number in this paper.
+
+\paragraph{Compute.} Building the dataset needs no GPU. The CPU probes ran on GitHub-hosted 4-vCPU runners:
+\ComputeCpuJobs{} jobs and \ComputeCpuRunnerHours{} runner-hours, failed and repeated jobs included. Everything that
+needs a GPU (the 7B--8B and Phi-3.5 probes, the teacher rationales, and the training and evaluation of the students)
+ran on free Kaggle machines with two 16\,GB T4 GPUs: \ComputeGpuJobs{} jobs and \ComputeGpuWallHours{} wall-clock
+hours, including a float16 run of Phi-3.5 that the float32 run replaced. % CHECK: list of jobs in compute.json
 
 \bibliographystyle{plainnat}
 \bibliography{references}
@@ -394,8 +489,52 @@ the main tables on free GPUs, and the generator of every table, figure and numbe
   \inputtable{filterlog}
 \end{table}
 
+\section{Training details}
+\label{app:training}
+Every student is Qwen2.5-0.5B-Instruct with LoRA adapters on all linear layers (dropout 0.05), trained with a cosine
+schedule and 5\% warm-up, with float16 mixed precision over float32 weights on one T4 GPU (T4s have no bfloat16), on
+prompts of at most 1{,}024 tokens. SFT puts the loss on the completion only. The three SFT arms see the
+\SFTSharedFilings{} shared filings once each; DPO and GRPO start from the seed-0 hindsight-SFT adapter, merged into
+the base model, and share a budget of 90 optimizer steps. GRPO samples completions of at most 256 tokens. Reasoning
+students are evaluated with greedy decoding. Table~\ref{tab:hparams} is generated from the run configurations.
+
+\begin{table}[h]
+  \centering
+  \caption{Post-training hyperparameters. Batch: effective batch per optimizer step (GRPO: prompts $\times$ sampled
+  completions). $T$: sampling temperature; KL $\beta$: weight of the KL penalty to the starting policy.}
+  \label{tab:hparams}
+  \small
+  \inputtable{hparams}
+\end{table}
+
 \section{Prompts}
 \label{app:prompts}
 \IfFileExists{\resultsdir/tables/prompts.tex}{\input{\resultsdir/tables/prompts.tex}}{}
+
+\section{Datasheet}
+\label{app:datasheet}
+Following \citet{gebru2021datasheets}, in brief; the dataset card in the repository lists every field.
+
+\paragraph{Motivation.} To measure whether language models forecast market reactions to corporate disclosures, and
+whether that skill survives on filings published after the models were released.
+
+\paragraph{Composition.} \NFilings{} Form 8-K filings from \NFirms{} firms (v1), one per firm and event day, each with
+its extracted text (8-K items and Exhibit 99.1, truncated to 20{,}000 characters), EDGAR identifiers and acceptance
+time, event type, split, the 1- and 3-day market-adjusted returns (raw and winsorized), and the derived targets. The
+texts are public corporate disclosures; as published, they name executives and directors and often the investor or
+press contacts of a press release.
+
+\paragraph{Collection and preprocessing.} Filings come from the EDGAR submissions API, accessed with a declared
+contact under the SEC fair-access policy; the universe is the S\&P 500 and S\&P 400 membership at build time.
+Labels are computed from daily adjusted closes of a public source. Legal boilerplate is removed, every filter is
+logged with counts (Table~\ref{tab:filterlog}), and a fixed seed draws the per-split sample.
+
+\paragraph{Uses.} Evaluation of forecasting and of look-ahead bias, and post-training under a test period posterior
+to the models. Not a trading signal and not investment advice. Because the post-cutoff split is only unseen for models
+released before it starts, results for later models must be read with their release date.
+
+\paragraph{Distribution and maintenance.} Released with the code under the MIT licence. Raw prices are not
+redistributed; the scripts rebuild them. New filings are appended by re-running the pipeline, and earlier versions
+stay frozen so that published numbers remain reproducible.
 
 \end{document}

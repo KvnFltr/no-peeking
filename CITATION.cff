@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this benchmark or code, please cite it as below."
-title: "No Peeking: teaching small LLMs to reason about markets without seeing the future"
+title: "No Peeking: A Self-Refreshing Benchmark for Look-Ahead Bias in LLM Forecasts of Market Reactions to Corporate Filings"
 authors:
   - family-names: Feltrin
     given-names: Kévin

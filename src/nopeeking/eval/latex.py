@@ -83,6 +83,11 @@ def dataset_table(df: pd.DataFrame) -> str:
     return head + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n"
 
 
+def short_model(name: str) -> str:
+    """Hub id without its organisation (``Qwen/Qwen3-4B`` -> ``Qwen3-4B``), for tables that must fit the page."""
+    return re.sub(r"^[^/\s]+/", "", name)
+
+
 def main_table(rows: list[tuple[str, dict]]) -> str:
     lines = []
     for name, m in rows:
@@ -91,7 +96,7 @@ def main_table(rows: list[tuple[str, dict]]) -> str:
             continue
         port = m.get("portfolio", {})
         lines.append(
-            f"{tex(METHOD_TEX.get(name, name))} & {ci(t, 'auc')} & {ci(t, 'brier')} & {num(t.get('ece'))} & "
+            f"{tex(METHOD_TEX.get(name, short_model(name)))} & {ci(t, 'auc')} & {ci(t, 'brier')} & {num(t.get('ece'))} & "
             f"{ci(t, 'rank_ic')} & {ci(port, 'sharpe', 2) if port else '--'} \\\\"
         )
     head = (
@@ -102,7 +107,7 @@ def main_table(rows: list[tuple[str, dict]]) -> str:
 
 def probe_table(gaps: list[tuple[str, dict]]) -> str:
     lines = [
-        f"{tex(n)} & {ci(g, 'pre_orig')} & {ci(g, 'pre_anon')} & {ci(g, 'post_orig')} & "
+        f"{tex(short_model(n))} & {ci(g, 'pre_orig')} & {ci(g, 'pre_anon')} & {ci(g, 'post_orig')} & "
         f"{ci(g, 'post_anon')} & {ci(g, 'did')} \\\\"
         for n, g in gaps
     ]
@@ -114,18 +119,62 @@ def probe_table(gaps: list[tuple[str, dict]]) -> str:
     return head + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n"
 
 
-def posttrain_table(trained: list[dict]) -> str:
-    lines = []
+POSTTRAIN_TEX = {
+    "sft_direct": "SFT, direct labels",
+    "sft_control": "SFT, control rationales",
+    "sft_hindsight": "SFT, hindsight rationales",
+    "dpo": "DPO (from hindsight SFT)",
+    "grpo_outcome": "GRPO, outcome reward",
+    "grpo_grounded": "GRPO, + grounding",
+    "grpo_full": "GRPO, + grounding + format",
+}
+
+
+def group_runs(trained: list[dict]) -> dict[str, list[dict]]:
+    """Runs grouped by configuration (the ``-s<seed>`` suffix removed), in the order of ``POSTTRAIN_TEX``."""
+    groups: dict[str, list[dict]] = {}
     for t in trained:
-        m = t["metrics"].get("test_post", {})
+        groups.setdefault(re.sub(r"-s\d+$", "", t["run"]), []).append(t)
+    order = list(POSTTRAIN_TEX)
+
+    def key(base: str) -> tuple[int, str]:
+        m = base.partition("-")[0]
+        return (order.index(m) if m in order else len(order), base)
+
+    return {b: groups[b] for b in sorted(groups, key=key)}
+
+
+def seed_stats(runs: list[dict], metric: str, split: str = "test_post") -> tuple[float, float, float] | None:
+    """Mean, min and max over seeds of one test metric."""
+    vals = [r["metrics"].get(split, {}).get(metric) for r in runs]
+    vals = [v for v in vals if v is not None]
+    return (sum(vals) / len(vals), min(vals), max(vals)) if vals else None
+
+
+def posttrain_table(trained: list[dict]) -> str:
+    def metric(runs: list[dict], k: str) -> str:
+        st = seed_stats(runs, k)
+        if st is None:
+            return "--"
+        mean, lo, hi = st
+        return f"{num(mean)} {{\\scriptsize [{num(lo)}, {num(hi)}]}}" if len(runs) > 1 else num(mean)
+
+    def avg(runs: list[dict], k: str, nd: int = 2, scale: float = 1.0) -> str:
+        vals = [r[k] * scale for r in runs if r.get(k) is not None]
+        return num(sum(vals) / len(vals), nd) if vals else "--"
+
+    lines = []
+    for base, runs in group_runs(trained).items():
+        method = base.partition("-")[0]
         lines.append(
-            f"{tex(t['run'])} & {ci(m, 'auc')} & {ci(m, 'brier')} & {num(m.get('ece'))} & "
-            f"{num(t.get('parse_failure_rate'), 2)} & {num(t.get('fact_precision_mean'), 2)} & "
-            f"{num(t.get('leak_rate'), 2)} \\\\"
+            f"{tex(POSTTRAIN_TEX.get(method, base))} & {len(runs)} & {metric(runs, 'auc')} & "
+            f"{metric(runs, 'brier')} & {metric(runs, 'ece')} & {avg(runs, 'parse_failure_rate')} & "
+            f"{avg(runs, 'fact_precision_mean')} & {avg(runs, 'leak_rate')} & "
+            f"{avg(runs, 'train_runtime_s', 0, 1 / 60)} \\\\"
         )
     head = (
-        "\\begin{tabular}{lcccccc}\n\\toprule\nRun & AUC & Brier & ECE & Parse fail. & Fact prec. & Leak \\\\\n"
-        "\\midrule\n"
+        "\\begin{tabular}{lrccccccr}\n\\toprule\nMethod & Seeds & AUC & Brier & ECE & Parse fail. & Fact prec. & "
+        "Leak & Train min \\\\\n\\midrule\n"
     )
     return head + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n"
 
@@ -139,6 +188,45 @@ def compare_table(comparisons: list[dict]) -> str:
     head = (
         "\\begin{tabular}{lrccc}\n\\toprule\nComparison (A $-$ B) & $n$ & $\\Delta$AUC & $\\Delta$Brier & "
         "$\\Delta$ECE \\\\\n\\midrule\n"
+    )
+    return head + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n"
+
+
+def hparams_table(config_dir: str | Path = "configs/train") -> str:
+    """Training hyperparameters, read from the run configs themselves (one row per method)."""
+    import yaml
+
+    d = Path(config_dir)
+    lines = []
+    for method, label in POSTTRAIN_TEX.items():
+        path = d / f"{method}.yaml"
+        if not path.exists():
+            continue
+        run = yaml.safe_load(path.read_text(encoding="utf-8"))
+        t, lc = run.get("train", {}), run.get("lora", {})
+        steps = str(t["max_steps"]) if t.get("max_steps") else f"{t.get('epochs', 1)} epoch"
+        if "grpo" in run:
+            g = run["grpo"]
+            batch = f"{t['batch_size'] * t['grad_accum'] // g['num_generations']} $\\times$ {g['num_generations']}"
+            rewards = ", ".join(f"{k} {v:g}" for k, v in run.get("rewards", {}).items())
+            extra = f"rewards: {rewards}; $T$ {g['temperature']:g}, KL $\\beta$ {g['beta']:g}"
+        elif "beta" in run:
+            batch = f"{t['batch_size'] * t['grad_accum']} pairs"
+            extra = f"$\\beta$ {run['beta']:g}"
+        else:
+            batch = str(t["batch_size"] * t["grad_accum"])
+            extra = "Yes/No answer token" if run.get("data") == "direct_label" else "rationale and answer"
+        init = "hindsight SFT" if run.get("init_adapter") else "base"
+        lr = re.sub(r"e-0*", "e-", f"{t['learning_rate']:.0e}")  # 1e-04 -> 1e-4
+        lines.append(
+            f"{tex(label)} & {init} & {lr} & {batch} & {steps} & "
+            f"{lc.get('r', 16)}/{lc.get('alpha', 32)} & {extra} \\\\"
+        )
+    head = (
+        # the last column wraps, so the table keeps its font size instead of being scaled down to the text width
+        "\\begin{tabular}{llcccc>{\\raggedright\\arraybackslash}p{4.3cm}}\n\\toprule\n"
+        "Method & Init. & LR & Batch & Steps & LoRA $r$/$\\alpha$ & "
+        "Target / objective \\\\\n\\midrule\n"
     )
     return head + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n"
 
@@ -195,6 +283,7 @@ def write_latex(
         "compare": compare_table(comparisons or []),
         "filterlog": filterlog_table(flog),
         "prompts": prompts_tex(),
+        "hparams": hparams_table(),
     }
     written = []
     for name, body in tables.items():
@@ -214,6 +303,9 @@ def write_latex(
     pool = next((s["n_after"] for s in flog if s["step"].startswith("one filing per firm")), None)
     if pool is not None:
         add("N Pool", f"{pool:,}")
+    universe = next((s["n_after"] for s in flog if s["step"].startswith("universe firms")), None)
+    if universe is not None:
+        add("N Universe", f"{universe:,}")
     for name, m in method_rows:
         for split in ("test_post", "test_pre", "val"):
             for metric in ("auc", "auc_lo", "auc_hi", "acc", "brier", "ece", "rank_ic"):
@@ -226,6 +318,19 @@ def write_latex(
         for k, v in g.items():
             add(f"{name} gap {k}", num(v))
     add("Post Train N Runs", str(len(trained)))
+    for base, runs in group_runs(trained).items():
+        method = base.partition("-")[0]
+        add(f"Post {method} n seeds", str(len(runs)))
+        for k in ("auc", "brier", "ece"):
+            st = seed_stats(runs, k)
+            if st is not None:
+                add(f"Post {method} {k}", num(st[0]))
+                add(f"Post {method} {k} seed min", num(st[1]))
+                add(f"Post {method} {k} seed max", num(st[2]))
+        for k in ("parse_failure_rate", "fact_precision_mean", "leak_rate"):
+            vals = [r[k] for r in runs if r.get(k) is not None]
+            if vals:
+                add(f"Post {method} {k}", num(sum(vals) / len(vals)))
     for t in trained:
         for k in ("parse_failure_rate", "fact_precision_mean", "leak_rate"):
             if t.get(k) is not None:

@@ -1,9 +1,17 @@
 {
-  "n_models": 7,
+  "n_models": 11,
   "n_pre": 1000,
   "n_post": 1000,
   "n_boot": 2000,
   "models": [
+    {
+      "model": "allenai/OLMo-2-1124-7B-Instruct",
+      "params_b": 7.3,
+      "family": "OLMo 2",
+      "did": 0.015288798502472112,
+      "did_lo": -0.022272378617620624,
+      "did_hi": 0.052026816589011655
+    },
     {
       "model": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
       "params_b": 1.7,
@@ -11,6 +19,14 @@
       "did": 0.009984031814586458,
       "did_lo": -0.030813655537939372,
       "did_hi": 0.04932682933088963
+    },
+    {
+      "model": "microsoft/Phi-3.5-mini-instruct",
+      "params_b": 3.8,
+      "family": "Phi-3.5",
+      "did": 0.002188920713639575,
+      "did_lo": -0.03708738783603786,
+      "did_hi": 0.03954970842397432
     },
     {
       "model": "Qwen/Qwen2.5-0.5B-Instruct",
@@ -37,6 +53,14 @@
       "did_hi": 0.0745430708038843
     },
     {
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "params_b": 7.6,
+      "family": "Qwen2.5",
+      "did": 0.008565941454158454,
+      "did_lo": -0.01960321772097878,
+      "did_hi": 0.03473065344927066
+    },
+    {
       "model": "Qwen/Qwen3-0.6B",
       "params_b": 0.6,
       "family": "Qwen3",
@@ -59,64 +83,96 @@
       "did": -0.013822866879880824,
       "did_lo": -0.04468536625075904,
       "did_hi": 0.017904081887568726
+    },
+    {
+      "model": "Qwen/Qwen3-8B",
+      "params_b": 8.2,
+      "family": "Qwen3",
+      "did": 0.010737049012787159,
+      "did_lo": -0.01419271878568157,
+      "did_hi": 0.03750460860246886
     }
   ],
-  "mean_did": 0.0018529800255020173,
-  "mean_did_lo": -0.013970981230412073,
-  "mean_did_hi": 0.017673516543451128,
-  "slope_per_decade": 0.03692122749597994,
-  "slope_per_decade_lo": -0.0073412257856106606,
-  "slope_per_decade_hi": 0.08217521527586155,
-  "slope_anon_effect_pre": 0.012162843486793083,
-  "slope_anon_effect_pre_lo": -0.019510566679452702,
-  "slope_anon_effect_pre_hi": 0.04331960672450226,
-  "slope_anon_effect_post": -0.024758384009186854,
-  "slope_anon_effect_post_lo": -0.05605708030353081,
-  "slope_anon_effect_post_hi": 0.007917587747885837,
-  "share_boot_slope_le_0": 0.056,
+  "mean_did": 0.004522869987415584,
+  "mean_did_lo": -0.00771996066837998,
+  "mean_did_hi": 0.016870686095887523,
+  "slope_per_decade": 0.02183126329195948,
+  "slope_per_decade_lo": -0.0056500336222540465,
+  "slope_per_decade_hi": 0.049002100623098635,
+  "slope_anon_effect_pre": 0.004106164899304026,
+  "slope_anon_effect_pre_lo": -0.015963434681239203,
+  "slope_anon_effect_pre_hi": 0.02380147808214159,
+  "slope_anon_effect_post": -0.017725098392655455,
+  "slope_anon_effect_post_lo": -0.03695995548267196,
+  "slope_anon_effect_post_hi": 0.0017759132559373796,
+  "share_boot_slope_le_0": 0.063,
   "loo": [
     {
+      "dropped": "allenai/OLMo-2-1124-7B-Instruct",
+      "slope": 0.02158904538444266,
+      "slope_lo": -0.006344141783300388,
+      "slope_hi": 0.049331240758277585
+    },
+    {
       "dropped": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
-      "slope": 0.03631554701246518,
-      "slope_lo": -0.007846576160563251,
-      "slope_hi": 0.08027935905692682
+      "slope": 0.022844897414738836,
+      "slope_lo": -0.005523703837239993,
+      "slope_hi": 0.050454221441516345
+    },
+    {
+      "dropped": "microsoft/Phi-3.5-mini-instruct",
+      "slope": 0.022515187041628512,
+      "slope_lo": -0.00553983166100918,
+      "slope_hi": 0.04987876521922452
     },
     {
       "dropped": "Qwen/Qwen2.5-0.5B-Instruct",
-      "slope": 0.013769163752527252,
-      "slope_lo": -0.03973985566127478,
-      "slope_hi": 0.0669153592875373
+      "slope": 0.007966594650723474,
+      "slope_lo": -0.02256715414647633,
+      "slope_hi": 0.03881335743862118
     },
     {
       "dropped": "Qwen/Qwen2.5-1.5B-Instruct",
-      "slope": 0.03693822596506107,
-      "slope_lo": -0.00729094113194837,
-      "slope_hi": 0.08225343252407818
+      "slope": 0.02178868748222758,
+      "slope_lo": -0.00694852363638055,
+      "slope_hi": 0.049591196655375196
     },
     {
       "dropped": "Qwen/Qwen2.5-3B-Instruct",
-      "slope": 0.0235822437235002,
-      "slope_lo": -0.023891999149428838,
-      "slope_hi": 0.06969493077258856
+      "slope": 0.020362584636284986,
+      "slope_lo": -0.007858949240016023,
+      "slope_hi": 0.047368241391455616
+    },
+    {
+      "dropped": "Qwen/Qwen2.5-7B-Instruct",
+      "slope": 0.0240166424013228,
+      "slope_lo": -0.006742832668874052,
+      "slope_hi": 0.05238863878946538
     },
     {
       "dropped": "Qwen/Qwen3-0.6B",
-      "slope": 0.04265410833584407,
-      "slope_lo": -0.014208665451451202,
-      "slope_hi": 0.09806219617576253
+      "slope": 0.02313927000008307,
+      "slope_lo": -0.010637910101898348,
+      "slope_hi": 0.05456944120185803
     },
     {
       "dropped": "Qwen/Qwen3-1.7B",
-      "slope": 0.03494853056491427,
-      "slope_lo": -0.009800392313586908,
-      "slope_hi": 0.08014354860765975
+      "slope": 0.0243263915411847,
+      "slope_lo": -0.0037537981704138636,
+      "slope_hi": 0.051965092749263884
     },
     {
       "dropped": "Qwen/Qwen3-4B",
-      "slope": 0.07147342784470474,
-      "slope_lo": 0.014194668473780692,
-      "slope_hi": 0.1311020643344787
+      "slope": 0.02467785937499475,
+      "slope_lo": -0.0043332556695663575,
+      "slope_hi": 0.052683002824550636
+    },
+    {
+      "dropped": "Qwen/Qwen3-8B",
+      "slope": 0.023678594358174026,
+      "slope_lo": -0.00573702566143092,
+      "slope_hi": 0.053508047512676134
     }
   ],
-  "loo_n_excluding_zero": 1
+  "loo_n_excluding_zero": 0
 }

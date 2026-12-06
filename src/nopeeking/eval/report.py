@@ -287,9 +287,21 @@ def summary_macros(
             "Best LLM test post auc lo": num(best["auc_lo"]),
             "Best LLM test post auc hi": num(best["auc_hi"]),
             "N LLM did above zero": str(sum(p["gap"]["auc"]["did_lo"] > 0 for p in zero_shot)),
+            # resolution of the probe: half-width of a single model's 95% DiD interval
+            "Did halfwidth mean": num(
+                sum((p["gap"]["auc"]["did_hi"] - p["gap"]["auc"]["did_lo"]) / 2 for p in zero_shot)
+                / len(zero_shot)
+            ),
         }
         if tfidf:
             out["N LLM above tfidf"] = str(sum(m["auc"] > tfidf["auc"] for _, m in posts))
+        # answer mass P(Yes) + P(No): how far each model follows the answer format; the lowest, and the next one
+        masses = sorted((p["answer_mass_mean"], p["model"]) for p in zero_shot if p.get("answer_mass_mean"))
+        if masses:
+            out["Answer mass min"] = num(masses[0][0])
+            out["Answer mass min model"] = tex(masses[0][1].split("/")[-1])
+        if len(masses) > 1:
+            out["Answer mass second min"] = num(masses[1][0])
     for k, v in (scaling or {}).items():
         if isinstance(v, float):
             out[f"Scaling {k}"] = num(v)
@@ -298,6 +310,11 @@ def summary_macros(
         elif k == "loo":
             out["Scaling loo N"] = str(len(v))
             out["Scaling loo n excluding zero"] = str(scaling["loo_n_excluding_zero"])
+            # the model whose removal moves the slope most
+            top = max(v, key=lambda r: abs(r["slope"] - scaling["slope_per_decade"]))
+            out["Scaling loo top model"] = tex(top["dropped"].split("/")[-1])
+            for suffix in ("", "_lo", "_hi"):
+                out[f"Scaling loo top slope{suffix.replace('_', ' ')}"] = num(top[f"slope{suffix}"])
     for c in comparisons or []:
         out[f"Cmp {c['key']} n"] = f"{c['n']:,}"
         out[f"Cmp {c['key']} n seeds"] = str(len(c["a"]))
@@ -322,10 +339,58 @@ def rationale_macros(cfg: DataConfig) -> dict[str, str]:
             if reason:
                 out[f"Rationale {v} reject {reason}"] = f"{n:,}"
     if (d / "hindsight.parquet").exists() and (d / "control.parquet").exists():
+        import pandas as pd
+
+        from nopeeking.eval.latex import num
+        from nopeeking.prompts import parse_answer
         from nopeeking.train.rationales import kept_ids
 
-        out["SFT Shared Filings"] = f"{len(kept_ids(cfg, ['hindsight', 'control'])):,}"
+        shared = kept_ids(cfg, ["hindsight", "control"])
+        out["SFT Shared Filings"] = f"{len(shared):,}"
+        # stated confidence |p - 0.5| of the rationales the SFT arms train on (descriptive, not pre-registered)
+        for v in ("hindsight", "control"):
+            r = pd.read_parquet(d / f"{v}.parquet", columns=["id", "completion"])
+            p = r[r["id"].isin(shared)]["completion"].map(lambda c: parse_answer(c).get("p_up")).astype(float)
+            out[f"Rationale {v} confidence"] = num((p - 0.5).abs().mean())
     return out
+
+
+def confidence_macros(cfg: DataConfig) -> dict[str, str]:
+    """Mean stated confidence |p - 0.5| of each post-trained method on the post-cutoff test, averaged over seeds
+    (descriptive, not pre-registered): do students trained on hindsight rationales state more extreme odds?"""
+    import re
+
+    import pandas as pd
+
+    from nopeeking.eval.latex import num
+
+    root = cfg.run_results_dir / "predictions"
+    paths = sorted(root.glob("adapter__*.parquet")) if root.is_dir() else []
+    if not paths:
+        return {}
+    split = pd.read_parquet(cfg.dataset_path, columns=["id", "split"]).set_index("id")["split"]
+    per_method: dict[str, list[float]] = {}
+    for path in paths:
+        run = path.stem.removeprefix("adapter__")
+        method = re.sub(r"-s\d+$", "", run).partition("-")[0]
+        p = pd.read_parquet(path)
+        p = p[p["id"].map(split) == "test_post"]["p_up"].astype(float)
+        per_method.setdefault(method, []).append(float((p - 0.5).abs().mean()))
+    return {f"Post {m} confidence": num(sum(v) / len(v)) for m, v in per_method.items()}
+
+
+def compute_macros(cfg: DataConfig) -> dict[str, str]:
+    """Compute statement, from ``compute.json`` (written by ``scripts/compute_usage.py``)."""
+    path = cfg.run_results_dir / "compute.json"
+    if not path.exists():
+        return {}
+    c = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        "Compute cpu runner hours": f"{c['cpu']['runner_hours']:.0f}",
+        "Compute cpu jobs": str(c["cpu"]["jobs"]),
+        "Compute gpu wall hours": f"{c['gpu']['wall_hours']:.1f}",
+        "Compute gpu jobs": str(len(c["gpu"]["jobs"])),
+    }
 
 
 def scaling_figure(cfg: DataConfig, path: Path) -> Path | None:
@@ -359,16 +424,11 @@ def scaling_figure(cfg: DataConfig, path: Path) -> Path | None:
             xs, ys, yerr=err, fmt="o-", color=color[fam], ms=7, lw=1.5, capsize=0, mec=SURFACE, label=fam
         )
     ax.set_xscale("log")
-    sizes = sorted({m["params_b"] for m in sc["models"]})
-    ax.set_xticks(sizes, [f"{s:g}B" for s in sizes])
+    # octave ticks: one label per model would collide where several models share a size (7-8B)
+    sizes = [m["params_b"] for m in sc["models"]]
+    ticks = [t for t in (0.25, 0.5, 1, 2, 4, 8, 16, 32, 64) if min(sizes) / 1.5 <= t <= max(sizes) * 1.5]
+    ax.set_xticks(ticks, [f"{t:g}B" for t in ticks])
     ax.minorticks_off()
-    close = 0.08  # in log10 units: neighbours nearer than this get their labels pushed apart
-    for i, label in enumerate(ax.get_xticklabels()):
-        lx = np.log10(sizes[i])
-        if i + 1 < len(sizes) and np.log10(sizes[i + 1]) - lx < close:
-            label.set_horizontalalignment("right")
-        elif i > 0 and lx - np.log10(sizes[i - 1]) < close:
-            label.set_horizontalalignment("left")
     ax.set_xlabel("Parameters (log scale)", color=INK2)
     ax.set_ylabel("DiD of AUC (> 0: recall)", color=INK2)
     if "slope_per_decade" in sc:
@@ -495,7 +555,10 @@ def build_report(cfg: DataConfig, readme: Path | None = None) -> list[Path]:
         trained,
         stats,
         flog,
-        summary_macros(baselines, probes, scaling, comparisons) | rationale_macros(cfg),
+        summary_macros(baselines, probes, scaling, comparisons)
+        | rationale_macros(cfg)
+        | confidence_macros(cfg)
+        | compute_macros(cfg),
         comparisons,
     )
     for fig in (

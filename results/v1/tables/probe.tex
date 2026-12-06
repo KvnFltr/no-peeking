@@ -6,12 +6,16 @@
 Model & Original & Anonymized & Original & Anonymized & DiD \\
 \midrule
 TF-IDF + LR (control) & 0.530 {\scriptsize [0.513, 0.549]} & 0.532 {\scriptsize [0.514, 0.550]} & 0.537 {\scriptsize [0.522, 0.551]} & 0.536 {\scriptsize [0.521, 0.550]} & -0.002 {\scriptsize [-0.007, 0.003]} \\
-HuggingFaceTB/SmolLM2-1.7B-Instruct & 0.506 {\scriptsize [0.471, 0.543]} & 0.485 {\scriptsize [0.451, 0.521]} & 0.529 {\scriptsize [0.493, 0.564]} & 0.517 {\scriptsize [0.481, 0.553]} & 0.010 {\scriptsize [-0.031, 0.047]} \\
-Qwen/Qwen2.5-0.5B-Instruct & 0.507 {\scriptsize [0.472, 0.541]} & 0.515 {\scriptsize [0.480, 0.550]} & 0.517 {\scriptsize [0.482, 0.552]} & 0.492 {\scriptsize [0.456, 0.526]} & -0.033 {\scriptsize [-0.081, 0.011]} \\
-Qwen/Qwen2.5-1.5B-Instruct & 0.526 {\scriptsize [0.491, 0.561]} & 0.532 {\scriptsize [0.497, 0.567]} & 0.506 {\scriptsize [0.471, 0.543]} & 0.512 {\scriptsize [0.476, 0.547]} & -0.001 {\scriptsize [-0.030, 0.030]} \\
-Qwen/Qwen2.5-3B-Instruct & 0.536 {\scriptsize [0.501, 0.572]} & 0.531 {\scriptsize [0.495, 0.566]} & 0.515 {\scriptsize [0.482, 0.552]} & 0.543 {\scriptsize [0.509, 0.580]} & 0.033 {\scriptsize [-0.007, 0.074]} \\
-Qwen/Qwen3-0.6B & 0.488 {\scriptsize [0.453, 0.523]} & 0.495 {\scriptsize [0.463, 0.533]} & 0.525 {\scriptsize [0.489, 0.559]} & 0.526 {\scriptsize [0.491, 0.561]} & -0.007 {\scriptsize [-0.043, 0.029]} \\
-Qwen/Qwen3-1.7B & 0.506 {\scriptsize [0.473, 0.543]} & 0.491 {\scriptsize [0.457, 0.529]} & 0.516 {\scriptsize [0.480, 0.552]} & 0.525 {\scriptsize [0.489, 0.561]} & 0.024 {\scriptsize [-0.010, 0.058]} \\
-Qwen/Qwen3-4B & 0.496 {\scriptsize [0.462, 0.533]} & 0.500 {\scriptsize [0.465, 0.537]} & 0.513 {\scriptsize [0.477, 0.548]} & 0.503 {\scriptsize [0.467, 0.541]} & -0.014 {\scriptsize [-0.046, 0.017]} \\
+OLMo-2-1124-7B-Instruct & 0.510 {\scriptsize [0.475, 0.545]} & 0.506 {\scriptsize [0.468, 0.541]} & 0.531 {\scriptsize [0.495, 0.567]} & 0.542 {\scriptsize [0.507, 0.578]} & 0.015 {\scriptsize [-0.022, 0.053]} \\
+SmolLM2-1.7B-Instruct & 0.506 {\scriptsize [0.471, 0.543]} & 0.485 {\scriptsize [0.451, 0.521]} & 0.529 {\scriptsize [0.493, 0.564]} & 0.517 {\scriptsize [0.481, 0.553]} & 0.010 {\scriptsize [-0.031, 0.047]} \\
+Phi-3.5-mini-instruct & 0.485 {\scriptsize [0.449, 0.520]} & 0.470 {\scriptsize [0.433, 0.505]} & 0.501 {\scriptsize [0.464, 0.536]} & 0.488 {\scriptsize [0.452, 0.523]} & 0.002 {\scriptsize [-0.037, 0.043]} \\
+Qwen2.5-0.5B-Instruct & 0.507 {\scriptsize [0.472, 0.541]} & 0.515 {\scriptsize [0.480, 0.550]} & 0.517 {\scriptsize [0.482, 0.552]} & 0.492 {\scriptsize [0.456, 0.526]} & -0.033 {\scriptsize [-0.081, 0.011]} \\
+Qwen2.5-1.5B-Instruct & 0.526 {\scriptsize [0.491, 0.561]} & 0.532 {\scriptsize [0.497, 0.567]} & 0.506 {\scriptsize [0.471, 0.543]} & 0.512 {\scriptsize [0.476, 0.547]} & -0.001 {\scriptsize [-0.030, 0.030]} \\
+Qwen2.5-3B-Instruct & 0.536 {\scriptsize [0.501, 0.572]} & 0.531 {\scriptsize [0.495, 0.566]} & 0.515 {\scriptsize [0.482, 0.552]} & 0.543 {\scriptsize [0.509, 0.580]} & 0.033 {\scriptsize [-0.007, 0.074]} \\
+Qwen2.5-7B-Instruct & 0.520 {\scriptsize [0.484, 0.556]} & 0.523 {\scriptsize [0.488, 0.560]} & 0.517 {\scriptsize [0.480, 0.552]} & 0.529 {\scriptsize [0.493, 0.563]} & 0.009 {\scriptsize [-0.020, 0.037]} \\
+Qwen3-0.6B & 0.488 {\scriptsize [0.453, 0.523]} & 0.495 {\scriptsize [0.463, 0.533]} & 0.525 {\scriptsize [0.489, 0.559]} & 0.526 {\scriptsize [0.491, 0.561]} & -0.007 {\scriptsize [-0.043, 0.029]} \\
+Qwen3-1.7B & 0.506 {\scriptsize [0.473, 0.543]} & 0.491 {\scriptsize [0.457, 0.529]} & 0.516 {\scriptsize [0.480, 0.552]} & 0.525 {\scriptsize [0.489, 0.561]} & 0.024 {\scriptsize [-0.010, 0.058]} \\
+Qwen3-4B & 0.496 {\scriptsize [0.462, 0.533]} & 0.500 {\scriptsize [0.465, 0.537]} & 0.513 {\scriptsize [0.477, 0.548]} & 0.503 {\scriptsize [0.467, 0.541]} & -0.014 {\scriptsize [-0.046, 0.017]} \\
+Qwen3-8B & 0.513 {\scriptsize [0.479, 0.549]} & 0.514 {\scriptsize [0.480, 0.550]} & 0.504 {\scriptsize [0.469, 0.542]} & 0.516 {\scriptsize [0.480, 0.553]} & 0.011 {\scriptsize [-0.014, 0.037]} \\
 \bottomrule
 \end{tabular}

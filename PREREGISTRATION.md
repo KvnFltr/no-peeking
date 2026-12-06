@@ -94,3 +94,14 @@ selection.
 * 2026-12-06, Phi-3.5-mini: the float16 run produced numerically broken scores (P(Yes) / (P(Yes) + P(No)) about
   1e-9 for every filing, with 6% of the next-token probability on the answer tokens against 96-100% for every other
   model). It is discarded and Phi-3.5 is rescored in float32, split over both GPUs.
+* 2026-12-06, correction of the entry above: the float32 run gives the same scores (Spearman 0.9997 with the
+  float16 run, same 6% answer mass), so the float16 scores were not numerically broken. A greedy generation on the
+  probe prompt (transformers 5.20.2 and 4.57.6 alike) shows why: Phi-3.5-mini mostly declines to forecast ("I cannot
+  predict future stock performance ...") and, when it answers, says "No". The model is kept in every analysis, as
+  pre-registered (no exclusion rule was set, and none is added after the fact); its score is the relative
+  probability of the two answers it rarely gives, and the paper reports its answer mass next to its results. The
+  float32 scores are the ones reported.
+* 2026-12-06, **exploratory analysis, added after seeing the SFT comparisons**: the mean stated confidence
+  |p - 0.5| of the teacher rationales on the shared training filings and of each student on the post-cutoff test
+  (`confidence_macros` and `rationale_macros` in `src/nopeeking/eval/report.py`), to see whether hindsight
+  rationales and their students state more extreme probabilities. It is reported as exploratory.

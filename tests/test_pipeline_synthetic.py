@@ -155,19 +155,42 @@ def test_scaling_joint_bootstrap_matches_per_model_did(tmp_path, monkeypatch):
 
     monkeypatch.setattr(llm, "YesNoScorer", _FakeScorer)
     cfg = _make(tmp_path)
-    meta = {f"fake/m{i}": {"params_b": size, "family": "Fake"} for i, size in enumerate((0.5, 1.5, 7.0))}
+    meta = {f"fake/m{i}": {"params_b": size, "family": "Fake"} for i, size in enumerate((0.5, 1.5, 3.0, 7.0))}
     probes = {}
     for name in meta:
         path = Path(run_probe(cfg, name, max_input_tokens=512, with_market=False))
         probes[path.stem] = json.loads(path.read_text())
     sc = scaling_analysis(cfg, probes, meta, n_boot=200)
-    assert sc["n_models"] == 3 and sc["n_pre"] == 60 and sc["n_post"] == 60
+    assert sc["n_models"] == 4 and sc["n_pre"] == 60 and sc["n_post"] == 60
     for m in sc["models"]:
         assert abs(m["did"] - probes[m["model"].replace("/", "__")]["gap"]["auc"]["did"]) < 1e-12
     # identical predictions for every size: the DiD cannot depend on size, in any bootstrap draw
     assert sc["slope_per_decade"] == 0 and sc["slope_per_decade_lo"] == 0 and sc["slope_per_decade_hi"] == 0
     macros = summary_macros({}, probes, sc)
-    assert macros["Probe N Models"] == "3" and macros["Scaling N Models"] == "3"
+    assert macros["Probe N Models"] == "4" and macros["Scaling N Models"] == "4"
+    # leave-one-out: every slope is 0 here, so the "most influential" model is any of them, with slope 0
+    assert macros["Scaling loo N"] == "4" and macros["Scaling loo top slope"] == "0.000"
+    assert macros["Scaling loo top model"] in {"m0", "m1", "m2", "m3"}
+
+
+def test_compute_macros_read_the_compute_record(tmp_path):
+    from nopeeking.eval.report import compute_macros
+
+    cfg = _make(tmp_path)
+    assert compute_macros(cfg) == {}
+    cfg.run_results_dir.mkdir(parents=True, exist_ok=True)
+    record = {
+        "cpu": {"runs": 2, "jobs": 5, "runner_hours": 12.4},
+        "gpu": {"jobs": {"a": 1.25, "b": 0.5}, "wall_hours": 1.75},
+    }
+    (cfg.run_results_dir / "compute.json").write_text(json.dumps(record))
+    m = compute_macros(cfg)
+    assert m == {
+        "Compute cpu runner hours": "12",
+        "Compute cpu jobs": "5",
+        "Compute gpu wall hours": "1.8",
+        "Compute gpu jobs": "2",
+    }
 
 
 class _CharTok:
@@ -232,6 +255,29 @@ def test_sft_arms_train_on_the_same_filings(tmp_path):
         {k: v for k, v in arms["hindsight"].items() if k != "same_filings_as"}, cfg, _CharTok()
     )
     assert len(solo) == 120
+
+
+def test_posttrain_table_has_one_row_per_method_with_the_seed_range():
+    from nopeeking.eval.latex import group_runs, posttrain_table
+
+    def run(name, auc, runtime=None):
+        out = {"run": name, "metrics": {"test_post": {"auc": auc, "brier": 0.25, "ece": 0.02}}}
+        return out | ({"train_runtime_s": runtime} if runtime else {})
+
+    trained = [
+        run("sft_hindsight-qwen0.5b", 0.52, 600),
+        run("sft_hindsight-qwen0.5b-s1", 0.54, 660),
+        run("sft_hindsight-qwen0.5b-s2", 0.50, 540),
+        run("sft_direct-qwen0.5b", 0.53),
+    ]
+    groups = group_runs(trained)
+    assert list(groups) == ["sft_direct-qwen0.5b", "sft_hindsight-qwen0.5b"]  # table order, not file order
+    rows = [line for line in posttrain_table(trained).splitlines() if line.startswith("SFT")]
+    assert len(rows) == 2
+    hind = rows[1].split(" & ")
+    assert hind[1] == "3" and hind[2].startswith("0.520") and "[0.500, 0.540]" in hind[2]
+    assert hind[-1].startswith("10")  # mean training time in minutes
+    assert rows[0].split(" & ")[2] == "0.530"  # a single seed has no range
 
 
 def test_warmup_is_a_fraction_of_the_steps_in_any_transformers():
@@ -362,3 +408,28 @@ def test_paired_comparisons_average_seeds_and_pair_filings(tmp_path):
     assert hc["auc_diff"] == pytest.approx(hc["a_auc"] - hc["b_auc"])
     assert comps["hindsight_vs_zero_shot"]["n"] == 40  # only the filings the zero-shot probe scored
     assert "dpo_vs_sft" not in comps
+
+
+def test_confidence_macros_average_seeds_on_the_post_cutoff_test(tmp_path):
+    from nopeeking.eval.report import confidence_macros
+
+    cfg = _make(tmp_path)
+    df = pd.read_parquet(cfg.dataset_path)
+    pred = cfg.run_results_dir / "predictions"
+    pred.mkdir(parents=True, exist_ok=True)
+    # 0.9 on post-cutoff filings, 0.5 elsewhere: only the post-cutoff test counts
+    p = np.where(df["split"] == "test_post", 0.9, 0.5)
+    pd.DataFrame({"id": df["id"], "p_up": p}).to_parquet(pred / "adapter__sft_x-tiny.parquet")
+    pd.DataFrame({"id": df["id"], "p_up": 1 - p}).to_parquet(pred / "adapter__sft_x-tiny-s1.parquet")
+    pd.DataFrame({"id": df["id"], "p_up": 0.6}).to_parquet(pred / "adapter__dpo-tiny.parquet")
+    assert confidence_macros(cfg) == {"Post sft_x confidence": "0.400", "Post dpo confidence": "0.100"}
+
+
+def test_hparams_table_reads_every_post_training_config():
+    from nopeeking.eval.latex import POSTTRAIN_TEX, hparams_table
+
+    body = hparams_table(Path(__file__).resolve().parents[1] / "configs" / "train")
+    lines = body.splitlines()
+    rows = lines[lines.index(r"\midrule") + 1 : lines.index(r"\bottomrule")]
+    assert len(rows) == len(POSTTRAIN_TEX)
+    assert r"4 $\times$ 4" in body and "16 pairs" in body and "1e-4" in body
