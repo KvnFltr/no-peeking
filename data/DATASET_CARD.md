@@ -10,7 +10,8 @@ pretty_name: NoPeek-8K
 
 SEC Form 8-K filings (with their Exhibit 99.1 press releases) from S&P 500 and S&P 400 companies, each paired with
 the stock's market-adjusted reaction over the next three trading sessions. The post-cutoff test split only contains
-filings published after the training cutoff of the models studied, and grows every month.
+filings published after the training cutoff of the models studied; re-running the pipeline extends it as new filings
+complete their 3-day reaction window (the repository includes a scheduled monthly job).
 
 Built with [`nopeeking`](https://github.com/KvnFltr/no-peeking): `nopeeking data build --config configs/full.yaml`.
 
@@ -23,7 +24,7 @@ Built with [`nopeeking`](https://github.com/KvnFltr/no-peeking): `nopeeking data
 | `acceptance_utc`, `filing_date`, `event_day`, `window_end` | EDGAR acceptance time; first session closing after it; end of the 3-day window |
 | `split` | train (2018-22), test_pre (2023), val (2024), test_post (2025-07 onwards) |
 | `text`, `has_ex99`, `n_chars_8k`, `n_chars_ex99` | extracted filing text (8-K items + Exhibit 99.1, legal boilerplate removed), truncated to 20,000 characters |
-| `ar_1d`, `ar_3d`, `ar_3d_w`, `ar_1d_w` | stock return minus SPY return (raw and winsorized at train 1%/99%) |
+| `ar_1d`, `ar_3d`, `ar_3d_w`, `ar_1d_w` | stock return minus SPY return over the 1- and 3-day window, from close(t-1) (raw and winsorized at train 1%/99%) |
 | `y_up`, `y_up_1d`, `y_tercile` | targets: 3-day sign, 1-day sign, tercile with train cut-offs |
 | `aliases`, `tickers_all` | names and tickers used by the anonymizer |
 
@@ -33,8 +34,11 @@ Built with [`nopeeking`](https://github.com/KvnFltr/no-peeking): `nopeeking data
   [t, t+2], returns from close(t-1).
 * One filing per firm and event day (highest-priority event type kept), exact-text duplicates removed, filings without
   prices for the whole window dropped. Every filter is logged with counts in `filter_log.json`.
-* Raw prices are not included. Labels are derived from daily adjusted closes (Yahoo Finance via `yfinance`); rebuild
-  them with the scripts.
+* Raw prices and raw stock returns are not included: the pipeline computes `ret_1d` and `ret_3d` but they are dropped
+  from the published files. Labels are derived from daily adjusted closes (Yahoo Finance via `yfinance`); rebuild them
+  with the scripts.
+* Filing texts are public EDGAR disclosures written by the filers; the license covers this compilation, the derived
+  labels and the code.
 
 ## Known limitations
 

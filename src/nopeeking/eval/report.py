@@ -189,6 +189,13 @@ def markdown_summary(cfg: DataConfig) -> str:
             for n, p in ports
         ]
         lines.append("")
+        missing = [n for n, m in _method_rows(baselines, probes) if "portfolio" not in m]
+        if missing:
+            lines += [
+                f"No portfolio for {', '.join(missing)}: the rule needs two distinct validation tercile cut-offs "
+                "(scores that are mostly tied have none) and prices for the test period.",
+                "",
+            ]
     return "\n".join(lines)
 
 
@@ -253,8 +260,9 @@ def posttrain_md(cfg: DataConfig) -> list[str]:
     comps = _comparisons(cfg)
     if comps:
         out += [
-            "**Pre-registered paired comparisons on the post-cutoff test**: A - B on the same filings, "
+            "**Paired comparisons on the post-cutoff test**: A - B on the same filings, "
             "[95% paired bootstrap CI]; methods with several seeds enter as their seed average. "
+            "Pre-registered, except the rows marked (expl.), added after the results were seen. "
             "Lower Brier and ECE are better.",
             "",
             "| comparison | n | A runs | ΔAUC | ΔBrier | ΔECE |",

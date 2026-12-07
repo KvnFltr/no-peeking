@@ -14,6 +14,7 @@
     ],
     "student": "qwen0.5b",
     "n": 5864,
+    "pre_registered": true,
     "a_auc": 0.5146879955132806,
     "b_auc": 0.5330865078508077,
     "auc_diff": -0.018398512337527095,
@@ -51,6 +52,7 @@
     ],
     "student": "qwen0.5b",
     "n": 5864,
+    "pre_registered": true,
     "a_auc": 0.5146879955132806,
     "b_auc": 0.5275297893794452,
     "auc_diff": -0.012841793866164575,
@@ -88,6 +90,7 @@
     ],
     "student": "qwen0.5b",
     "n": 5864,
+    "pre_registered": true,
     "a_auc": 0.5330865078508077,
     "b_auc": 0.5275297893794452,
     "auc_diff": 0.005556718471362521,
@@ -123,6 +126,7 @@
     ],
     "student": "qwen0.5b",
     "n": 1000,
+    "pre_registered": true,
     "a_auc": 0.5208256458797923,
     "b_auc": 0.5170340600985064,
     "auc_diff": 0.003791585781285911,
@@ -158,6 +162,7 @@
     ],
     "student": "qwen0.5b",
     "n": 1000,
+    "pre_registered": true,
     "a_auc": 0.52768887070639,
     "b_auc": 0.5170340600985064,
     "auc_diff": 0.010654810607883647,
@@ -179,5 +184,237 @@
     "ece_diff_hi": -0.3181725514424035,
     "a_ece_seed_min": 0.033180189566714674,
     "a_ece_seed_max": 0.04720034948861453
+  },
+  {
+    "key": "dpo_vs_sft",
+    "question": "DPO vs hindsight SFT (RQ3)",
+    "a": [
+      "dpo-qwen0.5b"
+    ],
+    "b": [
+      "sft_hindsight-qwen0.5b-s1",
+      "sft_hindsight-qwen0.5b-s2",
+      "sft_hindsight-qwen0.5b"
+    ],
+    "student": "qwen0.5b",
+    "n": 5864,
+    "pre_registered": true,
+    "a_auc": 0.5229193815120615,
+    "b_auc": 0.5146879955132806,
+    "auc_diff": 0.008231385998780927,
+    "auc_diff_lo": -0.00245836532405268,
+    "auc_diff_hi": 0.019091242694808788,
+    "a_brier": 0.27892266371077756,
+    "b_brier": 0.2806981866757617,
+    "brier_diff": -0.001775522964984122,
+    "brier_diff_lo": -0.0060816706457481025,
+    "brier_diff_hi": 0.0024724235447930966,
+    "a_ece": 0.17236527967257476,
+    "b_ece": 0.17625909504320125,
+    "ece_diff": -0.0038938153706264966,
+    "ece_diff_lo": -0.01486499545248258,
+    "ece_diff_hi": 0.006877842200997889
+  },
+  {
+    "key": "grpo_outcome_vs_sft",
+    "question": "GRPO, outcome reward vs hindsight SFT (RQ3)",
+    "a": [
+      "grpo_outcome-qwen0.5b"
+    ],
+    "b": [
+      "sft_hindsight-qwen0.5b-s1",
+      "sft_hindsight-qwen0.5b-s2",
+      "sft_hindsight-qwen0.5b"
+    ],
+    "student": "qwen0.5b",
+    "n": 5864,
+    "pre_registered": true,
+    "a_auc": 0.5142098604466085,
+    "b_auc": 0.5146879955132806,
+    "auc_diff": -0.0004781350666720474,
+    "auc_diff_lo": -0.010930101273136992,
+    "auc_diff_hi": 0.010230049324405714,
+    "a_brier": 0.2809890859481582,
+    "b_brier": 0.2806981866757617,
+    "brier_diff": 0.00029089927239650537,
+    "brier_diff_lo": -0.0038690242723965276,
+    "brier_diff_hi": 0.004373223624374661,
+    "a_ece": 0.17701227830832386,
+    "b_ece": 0.17625909504320125,
+    "ece_diff": 0.0007531832651226089,
+    "ece_diff_lo": -0.009726011823554448,
+    "ece_diff_hi": 0.010991643929061745
+  },
+  {
+    "key": "grpo_grounded_vs_sft",
+    "question": "GRPO, + grounding vs hindsight SFT (RQ3)",
+    "a": [
+      "grpo_grounded-qwen0.5b"
+    ],
+    "b": [
+      "sft_hindsight-qwen0.5b-s1",
+      "sft_hindsight-qwen0.5b-s2",
+      "sft_hindsight-qwen0.5b"
+    ],
+    "student": "qwen0.5b",
+    "n": 5864,
+    "pre_registered": true,
+    "a_auc": 0.5331133966386646,
+    "b_auc": 0.5146879955132806,
+    "auc_diff": 0.018425401125384044,
+    "auc_diff_lo": 0.006084364492574226,
+    "auc_diff_hi": 0.03014534216542959,
+    "a_brier": 0.2742581855388812,
+    "b_brier": 0.2806981866757617,
+    "brier_diff": -0.00644000113688048,
+    "brier_diff_lo": -0.01079361357435197,
+    "brier_diff_hi": -0.0017051394099590526,
+    "a_ece": 0.15895293315142558,
+    "b_ece": 0.17625909504320125,
+    "ece_diff": -0.017306161891775668,
+    "ece_diff_lo": -0.028951014665765367,
+    "ece_diff_hi": -0.0049329951114190545
+  },
+  {
+    "key": "grpo_full_vs_sft",
+    "question": "GRPO, + grounding + format vs hindsight SFT (RQ3)",
+    "a": [
+      "grpo_full-qwen0.5b"
+    ],
+    "b": [
+      "sft_hindsight-qwen0.5b-s1",
+      "sft_hindsight-qwen0.5b-s2",
+      "sft_hindsight-qwen0.5b"
+    ],
+    "student": "qwen0.5b",
+    "n": 5864,
+    "pre_registered": true,
+    "a_auc": 0.512293320836745,
+    "b_auc": 0.5146879955132806,
+    "auc_diff": -0.0023946746765356464,
+    "auc_diff_lo": -0.015771248651958836,
+    "auc_diff_hi": 0.01139865580560087,
+    "a_brier": 0.27361186903137785,
+    "b_brier": 0.2806981866757617,
+    "brier_diff": -0.007086317644383833,
+    "brier_diff_lo": -0.011381174681673465,
+    "brier_diff_hi": -0.0026881146259662898,
+    "a_ece": 0.1456002728512912,
+    "b_ece": 0.17625909504320125,
+    "ece_diff": -0.030658822191910046,
+    "ece_diff_lo": -0.04220362949068301,
+    "ece_diff_hi": -0.01899720043202116
+  },
+  {
+    "key": "dpo_vs_start",
+    "question": "DPO vs its seed-0 start (expl.)",
+    "a": [
+      "dpo-qwen0.5b"
+    ],
+    "b": [
+      "sft_hindsight-qwen0.5b"
+    ],
+    "student": "qwen0.5b",
+    "n": 5864,
+    "pre_registered": false,
+    "a_auc": 0.5229193815120615,
+    "b_auc": 0.5195977328616593,
+    "auc_diff": 0.003321648650402187,
+    "auc_diff_lo": -0.008444821988143078,
+    "auc_diff_hi": 0.014633997736617135,
+    "a_brier": 0.27892266371077756,
+    "b_brier": 0.2787743008185538,
+    "brier_diff": 0.00014836289222375232,
+    "brier_diff_lo": -0.004555209754433796,
+    "brier_diff_hi": 0.0049488830150067895,
+    "a_ece": 0.17236527967257476,
+    "b_ece": 0.17170020463847413,
+    "ece_diff": 0.0006650750341006262,
+    "ece_diff_lo": -0.010982690995912574,
+    "ece_diff_hi": 0.01267095839017311
+  },
+  {
+    "key": "grpo_outcome_vs_start",
+    "question": "GRPO, outcome reward vs seed-0 start (expl.)",
+    "a": [
+      "grpo_outcome-qwen0.5b"
+    ],
+    "b": [
+      "sft_hindsight-qwen0.5b"
+    ],
+    "student": "qwen0.5b",
+    "n": 5864,
+    "pre_registered": false,
+    "a_auc": 0.5142098604466085,
+    "b_auc": 0.5195977328616593,
+    "auc_diff": -0.005387872415050787,
+    "auc_diff_lo": -0.017286223336201084,
+    "auc_diff_hi": 0.0067487755036184545,
+    "a_brier": 0.2809890859481582,
+    "b_brier": 0.2787743008185538,
+    "brier_diff": 0.0022147851296043797,
+    "brier_diff_lo": -0.002484012619372422,
+    "brier_diff_hi": 0.006861080320600285,
+    "a_ece": 0.17701227830832386,
+    "b_ece": 0.17170020463847413,
+    "ece_diff": 0.005312073669849732,
+    "ece_diff_lo": -0.006395804911323523,
+    "ece_diff_hi": 0.016977532401093825
+  },
+  {
+    "key": "grpo_grounded_vs_start",
+    "question": "GRPO, + grounding vs seed-0 start (expl.)",
+    "a": [
+      "grpo_grounded-qwen0.5b"
+    ],
+    "b": [
+      "sft_hindsight-qwen0.5b"
+    ],
+    "student": "qwen0.5b",
+    "n": 5864,
+    "pre_registered": false,
+    "a_auc": 0.5331133966386646,
+    "b_auc": 0.5195977328616593,
+    "auc_diff": 0.013515663777005305,
+    "auc_diff_lo": -0.0005484498380308594,
+    "auc_diff_hi": 0.027302705515944978,
+    "a_brier": 0.2742581855388812,
+    "b_brier": 0.2787743008185538,
+    "brier_diff": -0.004516115279672606,
+    "brier_diff_lo": -0.010010487721691715,
+    "brier_diff_hi": 0.0010604109822647055,
+    "a_ece": 0.15895293315142558,
+    "b_ece": 0.17170020463847413,
+    "ece_diff": -0.012747271487048545,
+    "ece_diff_lo": -0.026791012960445962,
+    "ece_diff_hi": 0.0015094218963094606
+  },
+  {
+    "key": "grpo_full_vs_start",
+    "question": "GRPO, + grounding + format vs seed-0 start (expl.)",
+    "a": [
+      "grpo_full-qwen0.5b"
+    ],
+    "b": [
+      "sft_hindsight-qwen0.5b"
+    ],
+    "student": "qwen0.5b",
+    "n": 5864,
+    "pre_registered": false,
+    "a_auc": 0.512293320836745,
+    "b_auc": 0.5195977328616593,
+    "auc_diff": -0.007304412024914386,
+    "auc_diff_lo": -0.022060347368945736,
+    "auc_diff_hi": 0.007242809805198502,
+    "a_brier": 0.27361186903137785,
+    "b_brier": 0.2787743008185538,
+    "brier_diff": -0.005162431787175958,
+    "brier_diff_lo": -0.010109108543656178,
+    "brier_diff_hi": -3.9211715552581734e-05,
+    "a_ece": 0.1456002728512912,
+    "b_ece": 0.17170020463847413,
+    "ece_diff": -0.026099931787182923,
+    "ece_diff_lo": -0.03814034788540952,
+    "ece_diff_hi": -0.012721265347888802
   }
 ]

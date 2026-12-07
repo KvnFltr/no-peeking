@@ -180,11 +180,15 @@ def posttrain_table(trained: list[dict]) -> str:
 
 
 def compare_table(comparisons: list[dict]) -> str:
-    lines = [
-        f"{tex(c['question'])} & {c['n']:,} & {ci(c, 'auc_diff')} & {ci(c, 'brier_diff')} & "
-        f"{ci(c, 'ece_diff')} \\\\"
-        for c in comparisons
-    ]
+    """Pre-registered rows first, then a rule and the exploratory ones."""
+    lines = []
+    for i, c in enumerate(comparisons):
+        if i and not c.get("pre_registered", True) and comparisons[i - 1].get("pre_registered", True):
+            lines.append("\\midrule")
+        lines.append(
+            f"{tex(c['question'])} & {c['n']:,} & {ci(c, 'auc_diff')} & {ci(c, 'brier_diff')} & "
+            f"{ci(c, 'ece_diff')} \\\\"
+        )
     head = (
         "\\begin{tabular}{lrccc}\n\\toprule\nComparison (A $-$ B) & $n$ & $\\Delta$AUC & $\\Delta$Brier & "
         "$\\Delta$ECE \\\\\n\\midrule\n"

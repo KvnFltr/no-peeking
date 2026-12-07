@@ -10,12 +10,13 @@
       "phi-sftdirect": 0.4044057947197222,
       "phi32": 1.6145263043394444,
       "posttrain-rl": 5.059833944356112,
+      "posttrain-rl-eval": 2.117944731081389,
       "posttrain-sft": 4.496340124922222,
       "probe-gpu-a": 1.1877706559605556,
       "probe-gpu-b": 0.6828324786363889,
       "rationales": 5.1390306143524995
     },
-    "wall_hours": 18.584739917286946,
+    "wall_hours": 20.702684648368333,
     "machine": "Kaggle, 2x NVIDIA T4 (16 GB)"
   },
   "kaggle_cpu": {

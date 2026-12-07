@@ -384,9 +384,19 @@ def test_paired_comparisons_average_seeds_and_pair_filings(tmp_path):
     post = df[df["split"] == "test_post"]
     run_cfg = tmp_path / "run.yaml"
     run_cfg.write_text(yaml.safe_dump({"base_model": "fake/model"}))
+    dpo_cfg = tmp_path / "dpo.yaml"
+    dpo_cfg.write_text(
+        yaml.safe_dump({"base_model": "fake/model", "init_adapter": "outputs/sft_hindsight-st"})
+    )
     rng = np.random.default_rng(0)
     good = post["text"].str.contains("record revenue").to_numpy()
-    for name, signal in (("sft_hindsight-st", 0.3), ("sft_hindsight-st-s1", 0.3), ("sft_control-st", 0.0)):
+    runs = (
+        ("sft_hindsight-st", 0.3, run_cfg),
+        ("sft_hindsight-st-s1", 0.3, run_cfg),
+        ("sft_control-st", 0.0, run_cfg),
+        ("dpo-st", 0.3, dpo_cfg),
+    )
+    for name, signal, cfg_path in runs:
         p = np.clip(0.5 + signal * (good - 0.5) + rng.normal(0, 0.05, len(post)), 0, 1)
         for sub in ("methods", "predictions"):
             (root / sub).mkdir(parents=True, exist_ok=True)
@@ -394,7 +404,7 @@ def test_paired_comparisons_average_seeds_and_pair_filings(tmp_path):
             root / "predictions" / f"adapter__{name}.parquet"
         )
         metrics = {"test_post": {"auc": 0.6, "brier": 0.2, "ece": 0.05}}
-        res = {"run": name, "config": str(run_cfg), "metrics": metrics}
+        res = {"run": name, "config": str(cfg_path), "metrics": metrics}
         (root / "methods" / f"{name}.json").write_text(json.dumps(res))
     zs = post.iloc[:40]
     pd.DataFrame({"id": zs["id"], "variant": "original", "p_up": 0.5}).to_parquet(
@@ -407,7 +417,21 @@ def test_paired_comparisons_average_seeds_and_pair_filings(tmp_path):
     assert hc["n"] == len(post) and hc["auc_diff_lo"] > 0 and hc["brier_diff_hi"] < 0
     assert hc["auc_diff"] == pytest.approx(hc["a_auc"] - hc["b_auc"])
     assert comps["hindsight_vs_zero_shot"]["n"] == 40  # only the filings the zero-shot probe scored
-    assert "dpo_vs_sft" not in comps
+    assert hc["pre_registered"] and "grpo_full_vs_sft" not in comps
+    # pre-registered: DPO against the seed average; exploratory: against the one run it was trained from
+    assert sorted(comps["dpo_vs_sft"]["b"]) == ["sft_hindsight-st", "sft_hindsight-st-s1"]
+    start = comps["dpo_vs_start"]
+    assert start["b"] == ["sft_hindsight-st"] and not start["pre_registered"]
+    p_dpo = pd.read_parquet(root / "predictions" / "adapter__dpo-st.parquet")["p_up"].to_numpy()
+    p_start = pd.read_parquet(root / "predictions" / "adapter__sft_hindsight-st.parquet")["p_up"].to_numpy()
+    y = post["y_up"].to_numpy().astype(float)
+    assert start["brier_diff"] == pytest.approx(np.mean((p_dpo - y) ** 2) - np.mean((p_start - y) ** 2))
+
+    from nopeeking.eval.latex import compare_table
+
+    rows = list(comps.values())
+    table = compare_table(rows)
+    assert table.count("\\midrule") == 2  # header, then one rule before the exploratory rows
 
 
 def test_confidence_macros_average_seeds_on_the_post_cutoff_test(tmp_path):

@@ -27,40 +27,35 @@
 
 \author{K\'evin Feltrin\\
   ESIEE Paris, Universit\'e Gustave Eiffel\\
-  \url{https://github.com/KvnFltr/no-peeking}}
+  \url{https://github.com/KvnFltr/no-peeking}\\
+  \href{https://doi.org/10.5281/zenodo.24912445}{doi:10.5281/zenodo.24912445}}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Large language models (LLMs) are increasingly used to read corporate disclosures and forecast how markets will
-react, but their apparent skill is hard to trust: their pre-training corpora contain the very outcomes they are
-asked to predict. We introduce \dataset{}, a benchmark of SEC Form 8-K filings paired with the market-adjusted
-stock reaction that followed, built entirely from public data by an open pipeline that extends it as new filings
-complete their reaction window. Its headline test split only contains filings published after the release of every
-model we evaluate, so their outcomes cannot have been memorized. We use it for two studies. First, a
-\emph{look-ahead probe} that crosses the period (before vs.\ after the training cutoff) with the text (original vs.\
-anonymized) and estimates memorization as a difference-in-differences (DiD), with a non-memorizing text classifier as
-a control. Second, a controlled study of post-training a 0.5B-parameter student on free GPUs to reason about
-filings: \emph{hindsight distillation}, in which a teacher sees the realized outcome and writes the reasoning an
-analyst could have written beforehand, compared on identical filings with outcome-blind rationales and direct labels,
-followed by preference optimization and GRPO with a Brier-score reward and a grounding reward that checks cited
-figures against the filing. We evaluate discrimination, calibration, faithfulness and a cost-aware long-short
-portfolio, with bootstrap confidence intervals and comparisons pre-registered before any model was scored on the test
-set. On the first release (\NFilings{} filings), the best of \ProbeNModels{} open models (0.5B--8B parameters)
-reaches an AUC of \BestLLMTestPostAuc{} on post-cutoff filings, below the \TfidfLrTestPostAuc{} of a TF-IDF
-classifier. No model shows a significant memorization effect, alone or pooled (mean DiD \ScalingMeanDid{}, 95\% CI
-[\ScalingMeanDidLo{}, \ScalingMeanDidHi{}]), and the effect does not grow significantly with size
-(\ScalingSlopePerDecade{} [\ScalingSlopePerDecadeLo{}, \ScalingSlopePerDecadeHi{}] per tenfold increase in
-parameters). Hindsight hurts: on the same filings, students distilled from hindsight rationales rank post-cutoff
-filings worse than students distilled from outcome-blind rationales ($\Delta$AUC \CmpHindsightVsControlAucDiff{}
-[\CmpHindsightVsControlAucDiffLo{}, \CmpHindsightVsControlAucDiffHi{}]) and are worse calibrated ($\Delta$ECE
-\CmpHindsightVsControlEceDiff{} [\CmpHindsightVsControlEceDiffLo{}, \CmpHindsightVsControlEceDiffHi{}]); like
-the teacher that knew the answer, they state more extreme probabilities.
-% TODO(post-training): one sentence on DPO/GRPO once the posttrain-rl runs are evaluated.
-Code, data-building scripts, derived labels, rationales and a leaderboard are released.
+Large language models (LLMs) are increasingly used to forecast how markets react to corporate disclosures, but their
+pre-training corpora contain the very outcomes they are asked to predict. We introduce \dataset{}, a benchmark of SEC
+Form 8-K filings paired with the market-adjusted stock reaction that followed, built from public data by an open
+pipeline that extends it as new filings complete their reaction window; its headline test split only contains filings
+published after every model we evaluate was released. A \emph{look-ahead probe} crosses the period (before vs.\ after
+the training cutoff) with the text (original vs.\ anonymized) and estimates memorization as a
+difference-in-differences (DiD). A controlled post-training study of a 0.5B-parameter student compares
+\emph{hindsight distillation}, in which a teacher that sees the realized outcome writes the reasoning an analyst could
+have written beforehand, with outcome-blind rationales and direct labels on identical filings, then applies DPO and
+GRPO with Brier-score and grounding rewards. The primary comparisons were pre-registered. On the first release
+(\NFilings{} filings), the best of \ProbeNModels{} open models (0.5B--8B parameters) reaches an AUC of
+\BestLLMTestPostAuc{} after the cutoff, below the \TfidfLrTestPostAuc{} of a TF-IDF classifier, and no model shows a
+significant memorization effect, alone or pooled (mean DiD \ScalingMeanDid{}, 95\% CI [\ScalingMeanDidLo{},
+\ScalingMeanDidHi{}]). Hindsight hurts: students distilled from hindsight rationales rank filings worse than those
+distilled from outcome-blind ones ($\Delta$AUC \CmpHindsightVsControlAucDiff{} [\CmpHindsightVsControlAucDiffLo{},
+\CmpHindsightVsControlAucDiffHi{}]) and are worse calibrated ($\Delta$ECE \CmpHindsightVsControlEceDiff{}
+[\CmpHindsightVsControlEceDiffLo{}, \CmpHindsightVsControlEceDiffHi{}]), stating more extreme probabilities, like
+their teacher. DPO and GRPO change them little: the best calibrated variant (ECE \PostGrpoFullEce{}) remains far from
+a student trained on direct labels (\PostSftDirectEce{}). Code, data and rationales are released.
 % Claims above that depend on the current results (re-check whenever models are added): the best LLM is below
-% TF-IDF; no DiD interval excludes 0 (\NLLMDidAboveZero); the mean and slope intervals include 0.
+% TF-IDF; no DiD interval excludes 0 (\NLLMDidAboveZero); the mean interval includes 0; the hindsight-vs-control
+% intervals exclude 0; every DPO/GRPO ECE is far above the direct-label one.
 \end{abstract}
 
 \section{Introduction}
@@ -102,8 +97,9 @@ that do not survive out of sample?
   growth with size, and splits that growth into a pre-cutoff term, where recall would appear, and a post-cutoff term
   (\S\ref{sec:results}). Distilling rationales written with hindsight makes a student worse than distilling
   outcome-blind ones, in ranking and in calibration, and an exploratory analysis traces this to the more extreme
-  probabilities that the teacher states when it knows the answer (\S\ref{sec:results-post}).
-  % TODO(post-training): add the DPO/GRPO finding to this item.
+  probabilities that the teacher states when it knows the answer. Under a fixed budget, DPO and GRPO change the
+  hindsight student little; GRPO with a grounding reward improves its calibration somewhat, but no variant comes
+  close to direct-label supervision (\S\ref{sec:results-post}).
 \end{enumerate}
 
 \section{Related work}
@@ -274,7 +270,9 @@ part of the prediction target but cannot be traded with daily closes; an earlier
 the close of $t-1$, before the filing was public, and overstated the Sharpe ratio, a look-ahead error caught before
 any language model was evaluated. We report
 the annualized Sharpe ratio with a circular block bootstrap interval \citep{politis1992circular}. The portfolio is
-reported for every method and never used for selection.
+reported for every method for which the rule is defined, and never used for selection; it is undefined when the two
+validation cut-offs coincide, as for the majority baseline and for students that state the same probability for
+most filings.
 
 \paragraph{Pre-registration.}
 Splits, metrics, primary comparisons and the budget rule were committed to the repository before any model was
@@ -383,9 +381,11 @@ therefore be reported with a leave-one-out check and read as exploratory.
 
 \begin{table}[t]
   \centering
-  \caption{Pre-registered paired comparisons on the post-cutoff test: A $-$ B with 95\% paired bootstrap intervals
-  over filings; a method trained with several seeds enters as its seed average. Comparisons with the untrained
-  student use the filings of its zero-shot probe. Higher AUC, lower Brier score and lower ECE are better.}
+  \caption{Paired comparisons on the post-cutoff test: A $-$ B with 95\% paired bootstrap intervals over filings; a
+  method trained with several seeds enters as its seed average. Comparisons with the untrained student use the
+  filings of its zero-shot probe. Rows above the rule are pre-registered; rows below it (expl.)\ are exploratory,
+  added after the results were seen, and compare each DPO or GRPO student with the seed-0 hindsight-SFT adapter it
+  started from. Higher AUC, lower Brier score and lower ECE are better.}
   \label{tab:compare}
   \small
   \inputtable{compare}
@@ -436,8 +436,35 @@ two arms: both students cite figures found in the filing at the same rate (fact 
 confidence of the conclusion, which the teacher-side filters do not check, rather than through visible leakage.
 
 \paragraph{Preference optimization and GRPO (RQ3).}
-% TODO(post-training): DPO and GRPO results from the posttrain-rl job.
-The DPO and GRPO runs are being evaluated under the pre-registered budget; their results will be added here.
+DPO and the three GRPO variants continue training the seed-0 hindsight student for 90 optimizer steps each. Against
+hindsight SFT, as pre-registered (Table~\ref{tab:compare}), DPO changes nothing detectable ($\Delta$AUC
+\CmpDpoVsSftAucDiff{} [\CmpDpoVsSftAucDiffLo{}, \CmpDpoVsSftAucDiffHi{}]), and neither does GRPO with the outcome
+reward alone ($\Delta$AUC \CmpGrpoOutcomeVsSftAucDiff{}, $\Delta$Brier \CmpGrpoOutcomeVsSftBrierDiff{}, $\Delta$ECE
+\CmpGrpoOutcomeVsSftEceDiff{}, all intervals including zero). Adding the grounding reward improves all three metrics
+($\Delta$AUC \CmpGrpoGroundedVsSftAucDiff{} [\CmpGrpoGroundedVsSftAucDiffLo{}, \CmpGrpoGroundedVsSftAucDiffHi{}],
+$\Delta$Brier \CmpGrpoGroundedVsSftBrierDiff{}, $\Delta$ECE \CmpGrpoGroundedVsSftEceDiff{}); adding the format reward
+as well improves the Brier score and ECE but not the AUC ($\Delta$ECE \CmpGrpoFullVsSftEceDiff{} [\CmpGrpoFullVsSftEceDiffLo{},
+\CmpGrpoFullVsSftEceDiffHi{}], $\Delta$AUC \CmpGrpoFullVsSftAucDiff{} [\CmpGrpoFullVsSftAucDiffLo{},
+\CmpGrpoFullVsSftAucDiffHi{}]). % CHECK: DPO and outcome-only intervals include 0; grounded excludes 0 on all three
+Two facts temper these gains. The reference is the seed average, but every run started from seed 0, the best of
+the three hindsight seeds (AUC \SftHindsightQwenZeroFiveBPostTrainedTestPostAuc{}, against
+\PostSftHindsightAucSeedMin{}--\PostSftHindsightAucSeedMax{}); against that starting adapter, an exploratory
+comparison added after these results were seen shrinks the gains of the grounded variant to $\Delta$AUC
+\CmpGrpoGroundedVsStartAucDiff{} [\CmpGrpoGroundedVsStartAucDiffLo{}, \CmpGrpoGroundedVsStartAucDiffHi{}],
+$\Delta$Brier \CmpGrpoGroundedVsStartBrierDiff{} [\CmpGrpoGroundedVsStartBrierDiffLo{},
+\CmpGrpoGroundedVsStartBrierDiffHi{}] and $\Delta$ECE \CmpGrpoGroundedVsStartEceDiff{}
+[\CmpGrpoGroundedVsStartEceDiffLo{}, \CmpGrpoGroundedVsStartEceDiffHi{}], intervals that all include zero, while the
+variant with the format reward keeps a lower ECE (\CmpGrpoFullVsStartEceDiff{} [\CmpGrpoFullVsStartEceDiffLo{},
+\CmpGrpoFullVsStartEceDiffHi{}]). % CHECK: grounded-vs-start intervals include 0; full-vs-start ECE excludes 0
+And each method ran once: the two grounded variants differ only by a format reward of weight 0.25, yet their AUCs
+(\PostGrpoGroundedAuc{} and \PostGrpoFullAuc{}) differ by more than any of the AUC differences above. Neither DPO
+nor GRPO changes faithfulness (fact precision \PostDpoFactPrecisionMean{} to \PostGrpoGroundedFactPrecisionMean{}
+against \PostSftHindsightFactPrecisionMean{}, leak rate \PostGrpoGroundedLeakRate{} to \PostGrpoFullLeakRate{}
+against \PostSftHindsightLeakRate{}). The Brier reward alone did not temper the student's confidence at this budget
+(mean $|p-0.5|$ of \PostGrpoOutcomeConfidence{}, against \PostSftHindsightConfidence{} for hindsight SFT); only the
+variant with the format reward did (\PostGrpoFullConfidence{}). No variant comes close to the calibration of
+direct-label SFT (ECE \PostSftDirectEce{}): 90 steps of preference optimization or RL do not undo the overconfidence
+that hindsight distillation taught. % CHECK: fact precision and leak ranges; confidences
 
 \section{Limitations}
 \label{sec:limits}
@@ -457,8 +484,9 @@ at 8B parameters, where memorization is weaker than in the largest models \citep
 \paragraph{Post-training.} One student (0.5B), one teacher (7B), one rationale per filing and a small, fixed training
 budget: the comparisons answer which supervision helps \emph{in this regime}, not at scale, and a larger student
 might use rationales differently. The teacher's filters keep a selected subset of training filings, the same for
-every SFT arm. The confidence analysis that explains the hindsight result is exploratory, and the leak filter is a
-pattern list, which can miss paraphrased references to the outcome.
+every SFT arm. DPO and each GRPO variant ran once, from one SFT seed, so differences between them of the size of the
+SFT seed spread are not established. The confidence analysis that explains the hindsight result is exploratory, and
+the leak filter is a pattern list, which can miss paraphrased references to the outcome.
 
 \section{Broader impact and ethics}
 All data are public. Filing texts come from EDGAR, accessed under the SEC fair-access policy with a declared contact;
@@ -474,7 +502,13 @@ the main tables on free GPUs, and the generator of every table, figure and numbe
 \ComputeCpuJobs{} jobs and \ComputeCpuRunnerHours{} runner-hours, failed and repeated jobs included. Everything that
 needs a GPU (the 7B--8B and Phi-3.5 probes, the teacher rationales, and the training and evaluation of the students)
 ran on free Kaggle machines with two 16\,GB T4 GPUs: \ComputeGpuJobs{} jobs and \ComputeGpuWallHours{} wall-clock
-hours, including a float16 run of Phi-3.5 that the float32 run replaced. % CHECK: list of jobs in compute.json
+hours, including a float16 run of Phi-3.5 that the float32 run replaced and a second evaluation of the DPO and GRPO
+students (the first one did not load the SFT weights they were trained on; see the changelog). % CHECK: list of jobs in compute.json
+
+\paragraph{Use of AI assistants.} LLM-based coding assistants were used to write and test the software, to run the
+experiments and to edit the text. Every number in the paper is produced by the released code from the released
+configurations, every reference was checked against its published source, and the author takes full responsibility
+for the content.
 
 \bibliographystyle{plainnat}
 \bibliography{references}

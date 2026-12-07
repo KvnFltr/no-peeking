@@ -111,3 +111,14 @@ selection.
   model's Markdown answer style, 37-62% unparseable, against 0% for the SFT start and 98% well-formatted samples
   in the GRPO training logs). Evaluation now merges `init_adapter` first (`load_model(..., init_adapter=...)`, with a
   regression test). The training runs are unchanged; only their evaluation is re-run, with the same settings.
+* 2026-12-07, **exploratory comparison, added after seeing the RQ3 results**: the pre-registered RQ3 comparisons
+  pit each DPO and GRPO student against the seed average of hindsight SFT, but all of them start from its seed-0
+  run, which has the highest post-cutoff AUC of the three seeds (0.520; the seeds range from 0.509 to 0.520), so the
+  seed average understates where they started. Each is therefore also
+  compared with that seed-0 run (`EXPLORATORY` in `src/nopeeking/eval/compare.py`), reported as exploratory next
+  to the pre-registered rows. The labels of the pre-registered RQ3 rows now say "vs hindsight SFT" instead of
+  "vs SFT start", which described their reference wrongly; the comparisons themselves are unchanged.
+* 2026-12-07, long-short portfolio: the rule is undefined when the lower and upper validation tercile cut-offs
+  coincide, i.e. when most validation scores are tied. This is the case for the majority baseline (a constant), the
+  seed-0 hindsight-SFT student and GRPO with the outcome reward (both state 0.3 for 70% of validation filings), which
+  therefore have no portfolio. No other rule is substituted after the fact.

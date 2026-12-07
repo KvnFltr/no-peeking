@@ -6,5 +6,9 @@ Method & Seeds & AUC & Brier & ECE & Parse fail. & Fact prec. & Leak & Train min
 SFT, direct labels & 3 & 0.528 {\scriptsize [0.525, 0.533]} & 0.251 {\scriptsize [0.250, 0.252]} & 0.040 {\scriptsize [0.033, 0.047]} & -- & -- & -- & 8 \\
 SFT, control rationales & 3 & 0.533 {\scriptsize [0.530, 0.539]} & 0.266 {\scriptsize [0.265, 0.268]} & 0.122 {\scriptsize [0.114, 0.131]} & 0.00 & 0.93 & 0.01 & 9 \\
 SFT, hindsight rationales & 3 & 0.515 {\scriptsize [0.509, 0.520]} & 0.281 {\scriptsize [0.279, 0.282]} & 0.176 {\scriptsize [0.172, 0.180]} & 0.00 & 0.93 & 0.02 & 10 \\
+DPO (from hindsight SFT) & 1 & 0.523 & 0.279 & 0.172 & 0.00 & 0.93 & 0.01 & 23 \\
+GRPO, outcome reward & 1 & 0.514 & 0.281 & 0.177 & 0.00 & 0.93 & 0.01 & 47 \\
+GRPO, + grounding & 1 & 0.533 & 0.274 & 0.159 & 0.00 & 0.93 & 0.01 & 46 \\
+GRPO, + grounding + format & 1 & 0.512 & 0.274 & 0.146 & 0.00 & 0.93 & 0.01 & 39 \\
 \bottomrule
 \end{tabular}

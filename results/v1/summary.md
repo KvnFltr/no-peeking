@@ -44,6 +44,10 @@ Dataset `v1`: 19783 filings, 2018-01-02 to 2026-11-23. Split sizes: train 7948, 
 | event_type_prior | 5864 | 0.524 [0.510, 0.538] | 0.524 [0.513, 0.533] | 0.513 [0.500, 0.525] | 0.250 [0.250, 0.251] | 0.030 | 0.042 [0.021, 0.063] |
 | tfidf_lr | 5864 | 0.537 [0.522, 0.551] | 0.520 [0.508, 0.531] | 0.511 [0.498, 0.524] | 0.250 [0.249, 0.250] | 0.031 | 0.068 [0.043, 0.092] |
 | tfidf_lr_anon | 5864 | 0.536 [0.521, 0.550] | 0.523 [0.511, 0.534] | 0.515 [0.501, 0.527] | 0.250 [0.249, 0.250] | 0.031 | 0.067 [0.041, 0.091] |
+| dpo-qwen0.5b (post-trained) | 5864 | 0.523 [0.511, 0.535] | 0.523 [0.511, 0.535] | 0.527 [0.515, 0.540] | 0.279 [0.274, 0.284] | 0.172 | 0.046 [0.020, 0.071] |
+| grpo_full-qwen0.5b (post-trained) | 5864 | 0.512 [0.498, 0.526] | 0.511 [0.499, 0.523] | 0.518 [0.506, 0.531] | 0.274 [0.269, 0.278] | 0.146 | 0.028 [0.003, 0.054] |
+| grpo_grounded-qwen0.5b (post-trained) | 5864 | 0.533 [0.520, 0.546] | 0.532 [0.520, 0.545] | 0.534 [0.522, 0.547] | 0.274 [0.269, 0.279] | 0.159 | 0.065 [0.038, 0.091] |
+| grpo_outcome-qwen0.5b (post-trained) | 5864 | 0.514 [0.502, 0.526] | 0.514 [0.502, 0.526] | 0.521 [0.508, 0.534] | 0.281 [0.276, 0.286] | 0.177 | 0.040 [0.013, 0.066] |
 | sft_control-qwen0.5b-s1 (post-trained) | 5864 | 0.530 [0.516, 0.545] | 0.519 [0.509, 0.530] | 0.509 [0.495, 0.521] | 0.266 [0.262, 0.269] | 0.114 | 0.044 [0.017, 0.069] |
 | sft_control-qwen0.5b-s2 (post-trained) | 5864 | 0.539 [0.525, 0.553] | 0.521 [0.510, 0.532] | 0.511 [0.498, 0.524] | 0.265 [0.261, 0.269] | 0.121 | 0.063 [0.037, 0.089] |
 | sft_control-qwen0.5b (post-trained) | 5864 | 0.530 [0.515, 0.543] | 0.513 [0.503, 0.523] | 0.501 [0.488, 0.514] | 0.268 [0.265, 0.272] | 0.131 | 0.052 [0.024, 0.077] |
@@ -93,6 +97,10 @@ Dataset `v1`: 19783 filings, 2018-01-02 to 2026-11-23. Split sizes: train 7948, 
 | event_type_prior | 1992 | 0.502 [0.478, 0.527] | 0.513 [0.495, 0.532] | 0.496 [0.474, 0.518] | 0.251 [0.250, 0.251] | 0.042 | 0.011 [-0.026, 0.047] |
 | tfidf_lr | 1992 | 0.550 [0.524, 0.575] | 0.523 [0.504, 0.542] | 0.508 [0.485, 0.530] | 0.250 [0.249, 0.251] | 0.045 | 0.073 [0.029, 0.117] |
 | tfidf_lr_anon | 1992 | 0.550 [0.524, 0.575] | 0.519 [0.500, 0.538] | 0.504 [0.482, 0.526] | 0.250 [0.249, 0.251] | 0.044 | 0.073 [0.029, 0.116] |
+| dpo-qwen0.5b (post-trained) | 1992 | 0.519 [0.497, 0.538] | 0.518 [0.497, 0.538] | 0.527 [0.505, 0.547] | 0.279 [0.271, 0.288] | 0.172 | 0.037 [-0.007, 0.080] |
+| grpo_full-qwen0.5b (post-trained) | 1992 | 0.550 [0.526, 0.574] | 0.522 [0.502, 0.542] | 0.536 [0.514, 0.557] | 0.264 [0.257, 0.272] | 0.129 | 0.079 [0.034, 0.122] |
+| grpo_grounded-qwen0.5b (post-trained) | 1992 | 0.540 [0.518, 0.561] | 0.536 [0.514, 0.557] | 0.541 [0.519, 0.562] | 0.271 [0.263, 0.280] | 0.153 | 0.077 [0.033, 0.120] |
+| grpo_outcome-qwen0.5b (post-trained) | 1992 | 0.526 [0.507, 0.547] | 0.525 [0.506, 0.545] | 0.538 [0.517, 0.559] | 0.274 [0.265, 0.283] | 0.161 | 0.042 [-0.003, 0.086] |
 | sft_control-qwen0.5b-s1 (post-trained) | 1992 | 0.562 [0.537, 0.586] | 0.527 [0.509, 0.546] | 0.510 [0.487, 0.532] | 0.259 [0.254, 0.266] | 0.109 | 0.088 [0.043, 0.133] |
 | sft_control-qwen0.5b-s2 (post-trained) | 1992 | 0.558 [0.534, 0.583] | 0.530 [0.512, 0.549] | 0.513 [0.490, 0.535] | 0.261 [0.254, 0.267] | 0.117 | 0.086 [0.042, 0.134] |
 | sft_control-qwen0.5b (post-trained) | 1992 | 0.557 [0.531, 0.581] | 0.525 [0.507, 0.542] | 0.506 [0.484, 0.528] | 0.263 [0.256, 0.269] | 0.124 | 0.084 [0.041, 0.129] |
@@ -160,6 +168,10 @@ Leave one model out: the slope interval excludes 0 in 0 of 11 cases.
 
 | run | parse failures | cites numbers | fact precision | leak rate |
 |---|---:|---:|---:|---:|
+| dpo-qwen0.5b | 0.000 | 0.605 | 0.931 | 0.013 |
+| grpo_full-qwen0.5b | 0.000 | 0.630 | 0.934 | 0.015 |
+| grpo_grounded-qwen0.5b | 0.000 | 0.642 | 0.935 | 0.011 |
+| grpo_outcome-qwen0.5b | 0.000 | 0.587 | 0.933 | 0.013 |
 | sft_control-qwen0.5b-s1 | 0.000 | 0.614 | 0.927 | 0.004 |
 | sft_control-qwen0.5b-s2 | 0.000 | 0.596 | 0.934 | 0.008 |
 | sft_control-qwen0.5b | 0.000 | 0.608 | 0.925 | 0.007 |
@@ -170,7 +182,7 @@ Leave one model out: the slope interval excludes 0 in 0 of 11 cases.
 | sft_hindsight-qwen0.5b-s2 | 0.000 | 0.604 | 0.930 | 0.017 |
 | sft_hindsight-qwen0.5b | 0.000 | 0.584 | 0.926 | 0.015 |
 
-**Pre-registered paired comparisons on the post-cutoff test**: A - B on the same filings, [95% paired bootstrap CI]; methods with several seeds enter as their seed average. Lower Brier and ECE are better.
+**Paired comparisons on the post-cutoff test**: A - B on the same filings, [95% paired bootstrap CI]; methods with several seeds enter as their seed average. Pre-registered, except the rows marked (expl.), added after the results were seen. Lower Brier and ECE are better.
 
 | comparison | n | A runs | ΔAUC | ΔBrier | ΔECE |
 |---|---:|---:|---|---|---|
@@ -179,6 +191,14 @@ Leave one model out: the slope interval excludes 0 in 0 of 11 cases.
 | Control rationales vs direct labels (RQ2) | 5864 | 3 | 0.006 [-0.006, 0.018] | 0.015 [0.012, 0.019] | 0.083 [0.068, 0.096] |
 | Hindsight SFT vs untrained student (RQ2) | 1000 | 3 | 0.004 [-0.037, 0.045] | -0.134 [-0.158, -0.110] | -0.236 [-0.264, -0.204] |
 | Direct-label SFT vs untrained student (RQ2) | 1000 | 3 | 0.011 [-0.038, 0.060] | -0.161 [-0.185, -0.135] | -0.363 [-0.380, -0.318] |
+| DPO vs hindsight SFT (RQ3) | 5864 | 1 | 0.008 [-0.002, 0.019] | -0.002 [-0.006, 0.002] | -0.004 [-0.015, 0.007] |
+| GRPO, outcome reward vs hindsight SFT (RQ3) | 5864 | 1 | -0.000 [-0.011, 0.010] | 0.000 [-0.004, 0.004] | 0.001 [-0.010, 0.011] |
+| GRPO, + grounding vs hindsight SFT (RQ3) | 5864 | 1 | 0.018 [0.006, 0.030] | -0.006 [-0.011, -0.002] | -0.017 [-0.029, -0.005] |
+| GRPO, + grounding + format vs hindsight SFT (RQ3) | 5864 | 1 | -0.002 [-0.016, 0.011] | -0.007 [-0.011, -0.003] | -0.031 [-0.042, -0.019] |
+| DPO vs its seed-0 start (expl.) | 5864 | 1 | 0.003 [-0.008, 0.015] | 0.000 [-0.005, 0.005] | 0.001 [-0.011, 0.013] |
+| GRPO, outcome reward vs seed-0 start (expl.) | 5864 | 1 | -0.005 [-0.017, 0.007] | 0.002 [-0.002, 0.007] | 0.005 [-0.006, 0.017] |
+| GRPO, + grounding vs seed-0 start (expl.) | 5864 | 1 | 0.014 [-0.001, 0.027] | -0.005 [-0.010, 0.001] | -0.013 [-0.027, 0.002] |
+| GRPO, + grounding + format vs seed-0 start (expl.) | 5864 | 1 | -0.007 [-0.022, 0.007] | -0.005 [-0.010, -0.000] | -0.026 [-0.038, -0.013] |
 
 **Long-short on post-cutoff test** (top vs bottom tercile of score, cut-offs from val, 5 bps per side, market-hedged)
 
@@ -187,6 +207,9 @@ Leave one model out: the slope interval excludes 0 in 0 of 11 cases.
 | event_type_prior | 5864 | 353 | -0.230 | 0.164 | -1.40 [-3.15, 0.24] |
 | tfidf_lr | 4032 | 353 | 0.139 | 0.233 | 0.60 [-1.17, 2.12] |
 | tfidf_lr_anon | 4064 | 353 | 0.194 | 0.225 | 0.86 [-0.88, 2.36] |
+| dpo-qwen0.5b (post-trained) | 5843 | 353 | -0.053 | 0.179 | -0.30 [-1.86, 1.35] |
+| grpo_full-qwen0.5b (post-trained) | 5864 | 353 | -0.383 | 0.165 | -2.33 [-4.01, -0.71] |
+| grpo_grounded-qwen0.5b (post-trained) | 5477 | 353 | 0.082 | 0.188 | 0.44 [-1.27, 2.06] |
 | sft_control-qwen0.5b-s1 (post-trained) | 5864 | 353 | -0.188 | 0.158 | -1.19 [-2.86, 0.42] |
 | sft_control-qwen0.5b-s2 (post-trained) | 5860 | 353 | -0.148 | 0.171 | -0.87 [-2.38, 0.69] |
 | sft_control-qwen0.5b (post-trained) | 5864 | 353 | -0.282 | 0.174 | -1.62 [-3.15, -0.03] |
@@ -206,3 +229,5 @@ Leave one model out: the slope interval excludes 0 in 0 of 11 cases.
 | Qwen/Qwen3-1.7B (zero-shot) | 696 | 342 | 0.046 | 0.376 | 0.12 [-1.68, 1.79] |
 | Qwen/Qwen3-4B (zero-shot) | 760 | 344 | -0.550 | 0.323 | -1.70 [-3.46, -0.06] |
 | Qwen/Qwen3-8B (zero-shot) | 680 | 330 | -0.462 | 0.398 | -1.16 [-2.81, 0.48] |
+
+No portfolio for majority, grpo_outcome-qwen0.5b (post-trained), sft_hindsight-qwen0.5b (post-trained): the rule needs two distinct validation tercile cut-offs (scores that are mostly tied have none) and prices for the test period.
